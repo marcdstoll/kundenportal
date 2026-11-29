@@ -29,9 +29,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ role: strin
   if (!fileId) return new Response("Kein Video hinterlegt", { status: 404 });
 
   try {
-    const links = await getFileLinks(fileId);
-    if (!links.inlineUrl) return new Response("Das Video wird noch verarbeitet.", { status: 409 });
-    return NextResponse.redirect(links.inlineUrl);
+    const links = await getFileLinks(fileId, "play");
+    if (!links.playUrl) return new Response("Das Video wird noch verarbeitet.", { status: 409 });
+    return NextResponse.redirect(links.playUrl);
   } catch (e) {
     console.error(e);
     return new Response("Video ist gerade nicht erreichbar.", { status: 502 });

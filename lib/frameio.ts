@@ -67,37 +67,105 @@ export async function isConnected() {
   return !!conn;
 }
 
-// Gültigen Zugangsschlüssel holen, bei Bedarf automatisch erneuern
-async function getAccessToken() {
+// Gültigen Zugangsschlüssel holen, rechtzeitig vor Ablauf erneuern.
+// Es erneuert immer nur eine Anfrage, alle anderen warten auf deren Ergebnis (sonst können sich
+// gleichzeitige Erneuerungen gegenseitig ungültig machen).
+const RENEW_EARLY_MS = 5 * 60 * 1000;
+let renewing: Promise<string> | null = null;
+
+async function loadConnection() {
   const [conn] = await db.select().from(frameioConnection).where(eq(frameioConnection.id, "default"));
   if (!conn) throw new Error("Frame.io ist noch nicht verbunden.");
-  if (conn.expiresAt > new Date()) return conn.accessToken;
+  return conn;
+}
 
-  const t = await requestToken({
-    grant_type: "refresh_token",
-    refresh_token: conn.refreshToken,
-  });
-  await saveTokens(t, conn.refreshToken);
-  return t.access_token;
+// rejected: Schlüssel, den Frame.io gerade abgelehnt hat → auf jeden Fall erneuern (außer es ist schon passiert)
+async function getAccessToken(rejected?: string) {
+  const conn = await loadConnection();
+  const fresh = (c: typeof conn) =>
+    rejected ? c.accessToken !== rejected : c.expiresAt.getTime() - RENEW_EARLY_MS > Date.now();
+  if (fresh(conn)) return conn.accessToken;
+
+  renewing ??= (async () => {
+    try {
+      // Erst nachsehen, ob eine andere Anfrage inzwischen schon erneuert hat
+      const current = await loadConnection();
+      if (fresh(current)) return current.accessToken;
+      const t = await requestToken({ grant_type: "refresh_token", refresh_token: current.refreshToken });
+      await saveTokens(t, current.refreshToken);
+      return t.access_token;
+    } finally {
+      renewing = null;
+    }
+  })();
+  return renewing;
 }
 
 // ---------- Allgemeine API-Anfrage ----------
 
+// Frame.io begrenzt die Anfragen pro Konto (alle Portal-Nutzer teilen sich das Limit). Bremst Frame.io (429),
+// wird gewartet und erneut versucht statt abzubrechen – insgesamt höchstens so lange:
+const MAX_RATE_WAIT_MS = 60_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Wartezeit nach 429: Retry-After, sonst die Zeit, bis wieder eine Anfrage frei ist, sonst ansteigend
+function rateWait(res: Response, attempt: number) {
+  const after = res.headers.get("retry-after");
+  if (after) {
+    const sec = Number(after);
+    const ms = Number.isFinite(sec) ? sec * 1000 : Date.parse(after) - Date.now();
+    if (ms > 0) return ms;
+  }
+  const limit = Number(res.headers.get("x-ratelimit-limit"));
+  const windowMs = Number(res.headers.get("x-ratelimit-window"));
+  const perRequest = limit > 0 && windowMs > 0 ? windowMs / limit : 0;
+  return Math.max(perRequest, 1000 * 2 ** Math.min(attempt, 4));
+}
+
 export async function frameio(path: string, init: RequestInit = {}) {
-  const token = await getAccessToken();
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      // Content-Type nur, wenn wirklich etwas mitgeschickt wird (z. B. nicht beim Löschen)
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...(init.headers as Record<string, string>),
-    },
-  });
-  if (!res.ok) throw new FrameioError(res.status, `Frame.io-Fehler ${res.status} bei ${path}: ${await res.text()}`);
-  // Manche Antworten (z. B. nach dem Löschen) haben keinen Inhalt
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
+  const method = (init.method ?? "GET").toUpperCase();
+  let waited = 0;
+  let rejected: string | undefined;
+  for (let attempt = 0; ; attempt++) {
+    const token = await getAccessToken(rejected);
+    const res = await fetch(`${API}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        // Content-Type nur, wenn wirklich etwas mitgeschickt wird (z. B. nicht beim Löschen)
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...(init.headers as Record<string, string>),
+      },
+    });
+
+    if (res.status === 429 && waited < MAX_RATE_WAIT_MS) {
+      // Antwort lesen statt abbrechen (Next.js' fetch hängt sonst beim Abbrechen)
+      await res.text().catch(() => "");
+      // Etwas Streuung, damit wartende Anfragen nicht alle gleichzeitig wiederkommen
+      const ms = Math.min(rateWait(res, attempt), MAX_RATE_WAIT_MS - waited) + Math.random() * 500;
+      console.warn(`[Frame.io] Limit erreicht bei ${method} ${path} – warte ${Math.round(ms / 1000)} s`);
+      await sleep(ms);
+      waited += ms;
+      continue;
+    }
+    // Schlüssel abgelehnt (z. B. vorzeitig ungültig) → einmal erneuern und wiederholen
+    if (res.status === 401 && !rejected) {
+      await res.text().catch(() => "");
+      rejected = token;
+      continue;
+    }
+    // Kurzzeitige Störung bei Frame.io: Lesen bis zu zweimal wiederholen
+    if (method === "GET" && [502, 503, 504].includes(res.status) && attempt < 2) {
+      await res.text().catch(() => "");
+      await sleep(1000 * (attempt + 1));
+      continue;
+    }
+
+    if (!res.ok) throw new FrameioError(res.status, `Frame.io-Fehler ${res.status} bei ${path}: ${await res.text()}`);
+    // Manche Antworten (z. B. nach dem Löschen) haben keinen Inhalt
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
 }
 
 export class FrameioError extends Error {
@@ -198,15 +266,43 @@ export async function createUpload(folderId: string, name: string, size: number)
   };
 }
 
-// Zeitlich begrenzte Links zum Herunterladen und Abspielen der Originaldatei
-export async function getFileLinks(fileId: string) {
+// Zeitlich begrenzte Links zur Datei. Download = Original; Abspielen = von Frame.io umgerechnete Fassung
+// (H.264, läuft in jedem Browser), solange es die noch nicht gibt das Original.
+// Die Links gelten bis zu 24 h – sie werden 10 Min. zwischengespeichert, damit erneutes Öffnen Frame.io nicht belastet.
+export type FileLinks = { downloadUrl: string | null; inlineUrl: string | null; playUrl: string | null; transcoded: boolean };
+const LINK_CACHE_MS = 10 * 60 * 1000;
+const linkCache = new Map<string, { links: FileLinks; at: number }>();
+
+export async function getFileLinks(fileId: string, purpose: "play" | "download" = "download"): Promise<FileLinks> {
+  const hit = linkCache.get(fileId);
+  if (hit && Date.now() - hit.at < LINK_CACHE_MS && (purpose === "download" ? hit.links.downloadUrl : hit.links.transcoded)) {
+    return hit.links;
+  }
   const { accountId } = await getTarget();
-  const res = await frameio(`/accounts/${accountId}/files/${fileId}?include=media_links.original`);
+  let res;
+  try {
+    res = await frameio(`/accounts/${accountId}/files/${fileId}?include=media_links.original,media_links.high_quality`);
+  } catch (e) {
+    // Falls Frame.io die umgerechnete Fassung hier nicht anbietet: nur das Original
+    if (!(e instanceof FrameioError) || ![400, 422].includes(e.status)) throw e;
+    res = await frameio(`/accounts/${accountId}/files/${fileId}?include=media_links.original`);
+  }
   const original = res.data.media_links?.original;
-  return {
+  const hq = res.data.media_links?.high_quality;
+  const hqUrl = (hq?.url as string | undefined) ?? null;
+  const links: FileLinks = {
     downloadUrl: (original?.download_url as string | undefined) ?? null,
     inlineUrl: (original?.inline_url as string | undefined) ?? null,
+    playUrl: hqUrl ?? (original?.inline_url as string | undefined) ?? null,
+    transcoded: !!hqUrl,
   };
+  if (links.downloadUrl || links.playUrl) {
+    if (linkCache.size > 1000) {
+      for (const [k, v] of linkCache) if (Date.now() - v.at >= LINK_CACHE_MS) linkCache.delete(k);
+    }
+    linkCache.set(fileId, { links, at: Date.now() });
+  }
+  return links;
 }
 
 // Datei in einen anderen Ordner verschieben (z. B. von "ToBeReviewed" nach "Online")

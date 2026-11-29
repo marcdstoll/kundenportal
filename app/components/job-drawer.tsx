@@ -16,6 +16,7 @@ import { groupHistory, groupLabel } from "@/lib/job-history";
 import { CUSTOMER_DATE_STATUSES, CUSTOMER_VIDEO_STATUSES, statusColor } from "@/lib/status";
 import { canSeeJob } from "@/lib/access";
 import { CopyButton } from "./copy-button";
+import { CutterField } from "./cutter-field";
 import { ExternalLink, FormatTag, Person, StatusBadge, formatDate, formatDateTime, formatSize, shortLink } from "./ui";
 import { JobControls } from "./job-controls";
 import { VideoBlock } from "./video-block";
@@ -149,7 +150,17 @@ function DrawerFrame({
   );
 }
 
-function Briefing({ job, canEdit, internalNotes }: { job: JobView; canEdit?: boolean; internalNotes?: string }) {
+function Briefing({
+  job,
+  canEdit,
+  internalNotes,
+  customer = false,
+}: {
+  job: JobView;
+  canEdit?: boolean;
+  internalNotes?: string;
+  customer?: boolean; // Kundenansicht: ohne Besonderheiten intern
+}) {
   const view = (
     <div className="rounded-lg border border-line bg-canvas/40 px-3 py-1.5 text-sm">
         <Row label="Plattformen">{job.platform}</Row>
@@ -160,14 +171,13 @@ function Briefing({ job, canEdit, internalNotes }: { job: JobView; canEdit?: boo
         <Row label="Besonderheiten">
           <RichText text={job.specialNotes} />
         </Row>
-        {canEdit !== undefined && internalNotes && (
+        {!customer && canEdit !== undefined && internalNotes && (
           <Row label="Besonderheiten intern">
             <RichText text={internalNotes} />
           </Row>
         )}
       </div>
   );
-  // Kundenansicht: nur lesen, ohne interne Besonderheiten
   if (canEdit === undefined) return <Section title="Briefing">{view}</Section>;
   return (
     <BriefingEditor
@@ -178,7 +188,7 @@ function Briefing({ job, canEdit, internalNotes }: { job: JobView; canEdit?: boo
         title: job.title,
         content: job.content,
         specialNotes: job.specialNotes,
-        internalNotes: internalNotes ?? "",
+        ...(customer ? {} : { internalNotes: internalNotes ?? "" }),
         platforms: job.platform.split(",").map((p) => p.trim()).filter(Boolean),
         videoLength: job.videoLength ?? "",
         materialLink: job.materialLink ?? "",
@@ -382,7 +392,14 @@ export async function JobDrawer({
           </Link>
         </Row>
         <Row label="Cutter">
-          {job.cutters.length === 0 ? (
+          {(isAdmin || isAssigned) && (job.status !== "todo" || isAdmin) ? (
+            <CutterField
+              jobId={job.id}
+              cutterIds={job.cutters.map((c) => c.id)}
+              staff={staff.map((s) => ({ id: s.id, name: s.name }))}
+              isAdmin={isAdmin}
+            />
+          ) : job.cutters.length === 0 ? (
             <span className="text-muted">Noch niemand</span>
           ) : (
             <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -649,7 +666,11 @@ export async function CustomerJobDrawer({
         </Section>
       )}
 
-      <Briefing job={job} />
+      <Briefing
+        job={job}
+        customer
+        canEdit={viewerRole === "admin" || (job.createdBy === viewerId && job.status !== "online")}
+      />
 
       <Section title="Deine Dateien">
         <FileList files={rawFiles} unread={unread.files} canDownload canDelete={canDelete} />

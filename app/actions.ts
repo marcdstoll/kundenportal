@@ -652,25 +652,30 @@ export type JobDetailsInput = {
   title: string;
   content: string;
   specialNotes: string;
-  internalNotes: string;
+  internalNotes?: string; // fehlt (Kunden, Kundenansicht) → bleibt unverändert
   platforms: string[];
   videoLength: string;
   materialLink: string;
 };
 export async function updateJobDetails(jobId: string, input: JobDetailsInput) {
   return run(async () => {
-    const me = await requireUser("cutter", "admin");
+    const me = await requireUser("kunde", "cutter", "admin");
     const job = await getJob(jobId);
     await assertCanSee(me, job);
     if (me.role !== "admin" && job.createdBy !== me.id) {
       throw new Error("Bearbeiten können nur Admins und wer das Projekt angelegt hat.");
+    }
+    if (me.role === "kunde" && job.status === "online") {
+      throw new Error("Das Projekt ist online und kann nicht mehr bearbeitet werden.");
     }
     const title = input.title.trim();
     const content = input.content.trim();
     const specialNotes = input.specialNotes.trim();
     if (!title || !content || !specialNotes) throw new Error("Bitte Titel, Inhalt und Besonderheiten ausfüllen.");
     if (title.length > 200) throw new Error("Der Titel ist zu lang (max. 200 Zeichen).");
-    const internalNotes = input.internalNotes.trim();
+    // Besonderheiten intern: Kunden sehen und ändern sie nie
+    const internalNotes =
+      me.role === "kunde" || input.internalNotes === undefined ? (job.internalNotes ?? "") : input.internalNotes.trim();
     if (content.length > 10000 || specialNotes.length > 10000 || internalNotes.length > 10000) {
       throw new Error("Der Text ist zu lang.");
     }
@@ -1142,6 +1147,16 @@ export async function decideCancel(jobId: string, approve: boolean) {
       approve ? `„${job.title}“ wurde storniert.` : `Stornierung von „${job.title}“ abgelehnt – die Arbeit geht weiter.`,
     );
     refresh();
+    return null;
+  });
+}
+
+// Vorschau lädt auch nach 2 Min. nicht: Grund ins Server-Log schreiben (Fehlersuche)
+export async function reportVideoIssue(fileId: string, detail: string) {
+  return run(async () => {
+    const me = await requireUser();
+    const clean = (s: string, max: number) => String(s).replace(/[\r\n\t]+/g, " ").slice(0, max);
+    console.warn(`[Vorschau] Datei ${clean(fileId, 64)} lädt nicht – ${clean(detail, 200)} – ${me.name} (${me.role})`);
     return null;
   });
 }

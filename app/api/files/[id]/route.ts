@@ -9,7 +9,7 @@ import { canSeeJob } from "@/lib/access";
 import { viewerOf } from "@/lib/session";
 
 // Leitet zu einem kurzlebigen Frame.io-Link weiter, nachdem die Berechtigung geprüft wurde.
-// ?mode=download → Datei herunterladen, ?mode=play → im Player abspielen
+// ?mode=download → Originaldatei herunterladen, ?mode=play → im Player abspielen (umgerechnete Fassung, sonst Original)
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/files/[id]">) {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return new Response("Nicht angemeldet", { status: 401 });
@@ -36,8 +36,9 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/files/[id]">
   if (!allowed) return new Response("Keine Berechtigung", { status: 403 });
 
   try {
-    const links = await getFileLinks(row.file.frameioFileId);
-    const target = req.nextUrl.searchParams.get("mode") === "play" ? links.inlineUrl : links.downloadUrl;
+    const play = req.nextUrl.searchParams.get("mode") === "play";
+    const links = await getFileLinks(row.file.frameioFileId, play ? "play" : "download");
+    const target = play ? links.playUrl : links.downloadUrl;
     if (!target) {
       return new Response("Die Datei wird noch verarbeitet. Bitte gleich nochmal versuchen.", { status: 409 });
     }

@@ -1,7 +1,7 @@
 "use client";
 
-// Briefing im Projekt-Panel – mit „Bearbeiten“ für Admins und den Cutter, der das Projekt angelegt hat
-// (Titel, Plattformen, Videolänge, Inhalt, Besonderheiten, Besonderheiten intern, Material-Link; in jedem Status).
+// Briefing im Projekt-Panel – mit „Bearbeiten“ für Admins (immer), Cutter (selbst angelegt, immer) und
+// Kunden (selbst angelegt, bis Online). Besonderheiten intern nur, wenn sie mitgegeben werden (nicht für Kunden).
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -126,18 +126,20 @@ export function BriefingEditor({
               />
             </FormatField>
           </label>
-          <label className="block space-y-1">
-            <span className="text-muted">Besonderheiten intern (optional)</span>
-            <FormatField>
-              <textarea
-                className={inputField}
-                rows={3}
-                value={v.internalNotes}
-                onChange={(e) => set("internalNotes", e.target.value)}
-                disabled={pending}
-              />
-            </FormatField>
-          </label>
+          {v.internalNotes !== undefined && (
+            <label className="block space-y-1">
+              <span className="text-muted">Besonderheiten intern (optional)</span>
+              <FormatField>
+                <textarea
+                  className={inputField}
+                  rows={3}
+                  value={v.internalNotes}
+                  onChange={(e) => set("internalNotes", e.target.value)}
+                  disabled={pending}
+                />
+              </FormatField>
+            </label>
+          )}
           <label className="block space-y-1">
             <span className="text-muted">Material-Link (optional)</span>
             <input

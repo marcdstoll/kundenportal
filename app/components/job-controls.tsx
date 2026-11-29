@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  addCutter,
   claimJob,
   clientApprove,
   clientRequestChanges,
@@ -12,7 +11,6 @@ import {
   takeBackReview,
   unstartJob,
   markOnline,
-  removeCutter,
   sendBack,
   markReady,
   sendToClient,
@@ -24,7 +22,6 @@ import { startReviewUpload, useUploads } from "@/lib/upload-manager";
 import { UploadOverview } from "./upload-tree";
 import { DROP_ACTIVE, useFileDrop } from "@/lib/file-drop";
 import { BilledToggle } from "./billed-toggle";
-import { NameSelect } from "./name-select";
 import { buttonPrimary, buttonSecondary, inputField } from "./ui";
 
 type Props = {
@@ -240,31 +237,6 @@ export function JobControls({ job, isAdmin, isAssigned, staff, beforeBilling }: 
         <button disabled={busy} onClick={() => run(() => markOnline(job.id))} className={`${buttonSecondary} w-full`}>
           Als online markieren
         </button>
-      )}
-
-      {/* ---------- Cutter verwalten (Mehrfachauswahl) ----------
-          Bei To-dos nur für Admins: Zuordnen schiebt das Projekt direkt in die Warteschlange */}
-      {canWork && (job.status !== "todo" || isAdmin) && (
-        <Section title={job.status === "todo" ? "Cutter zuweisen" : "Cutter"}>
-          {job.status === "todo" && (
-            <p className="text-xs text-muted">Mit Cutter wandert das Projekt direkt in dessen Warteschlange.</p>
-          )}
-          <NameSelect
-            label="Cutter"
-            options={staff.map((s) => ({ value: s.id, label: s.name }))}
-            value={job.cutterIds}
-            // Entfernen dürfen nur Admins
-            locked={isAdmin ? [] : job.cutterIds}
-            placeholder="Cutter wählen …"
-            disabled={busy}
-            onChange={(next) => {
-              const added = next.find((id) => !job.cutterIds.includes(id));
-              const removed = job.cutterIds.find((id) => !next.includes(id));
-              if (added) run(() => addCutter(job.id, added));
-              else if (removed) run(() => removeCutter(job.id, removed));
-            }}
-          />
-        </Section>
       )}
 
       {/* ---------- Review-Link von Hand ändern ---------- */}
