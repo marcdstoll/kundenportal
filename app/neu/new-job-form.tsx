@@ -216,7 +216,6 @@ export function NewJobForm({ clients, isStaff, cutters }: Props) {
           />
           {errors.platforms && <span className="block text-xs text-danger">{errors.platforms}</span>}
         </div>
-        {/* Clipping: keine Längenangabe */}
         {(VIDEO_LENGTHS[format] ?? []).length > 0 && (
           <Field label="Videolänge" error={errors.videoLength}>
             <select

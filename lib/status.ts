@@ -60,17 +60,14 @@ export const CUSTOMER_DATE_STATUSES = ["ready_to_post", "online"];
 export const FORMATS = [
   { value: "shortform", label: "Shortform" },
   { value: "longform", label: "Longform" },
-  { value: "clipping", label: "Clipping" },
 ] as const;
 
 export const FORMAT_LABELS: Record<string, string> = {
   shortform: "Shortform",
   longform: "Longform",
-  clipping: "Clipping",
 };
 
 // Videolänge als feste Kategorien je Format (Briefing 02).
-// Clipping hat keine Längenangabe.
 export const VIDEO_LENGTHS: Record<string, string[]> = {
   shortform: [
     "Unter 10 Sekunden",
@@ -90,7 +87,6 @@ export const VIDEO_LENGTHS: Record<string, string[]> = {
     "Über 60 Minuten",
     "Noch offen",
   ],
-  clipping: [],
 };
 
 // Auswahl im Formular "Projekt anlegen" (mehrere möglich) – hier einfach Einträge ergänzen oder löschen

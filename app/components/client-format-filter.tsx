@@ -1,6 +1,6 @@
 "use client";
 
-// Multifilter „Kunde × Format“ (Board und Kalender, Admins und Cutter): pro Kunde Shortform + Clipping / Longform.
+// Multifilter „Kunde × Format“ (Board und Kalender gemeinsam, Admins und Cutter): pro Kunde Shortform / Longform.
 // Bedienung: Punkt = ein Format eines Kunden · Kundenname = ganze Zeile · Spaltenkopf = Format bei allen ·
 // „Alle Kunden“ = alles an/aus. Gespeichert wird beim Schließen (pro Nutzer und Ansicht, siehe lib/client-format-filter.ts).
 
@@ -12,19 +12,19 @@ import { keepInViewport } from "@/lib/popover";
 import { FORMAT_COLORS } from "./ui";
 
 type Client = { id: string; name: string };
-type View = "board" | "kalender";
 
-// Spalten der Matrix: Shortform und Clipping bleiben zusammen
+// Spalten der Matrix
 const GROUPS = [
-  { key: "short", label: "Short + Clip", full: "Shortform + Clipping", formats: ["shortform", "clipping"], color: FORMAT_COLORS.shortform },
+  { key: "short", label: "Short", full: "Shortform", formats: ["shortform"], color: FORMAT_COLORS.shortform },
   { key: "long", label: "Long", full: "Longform", formats: ["longform"], color: FORMAT_COLORS.longform },
 ];
 type Group = (typeof GROUPS)[number];
 const has = (formats: string[], g: Group) => g.formats.some((f) => formats.includes(f));
 
-function save(view: View, matrix: FormatMatrix) {
+// Gespeichert unter „board“ – gilt für Board und Kalender gemeinsam
+function save(matrix: FormatMatrix) {
   // k/f (alte Filter) leeren – ab jetzt gilt nur noch die Matrix
-  return saveViewFilter(view, { m: encodeMatrix(matrix), k: "", f: "" });
+  return saveViewFilter("board", { m: encodeMatrix(matrix), k: "", f: "" });
 }
 
 function summary(clients: Client[], matrix: FormatMatrix) {
@@ -37,7 +37,7 @@ function summary(clients: Client[], matrix: FormatMatrix) {
   return partial ? `${kunden} · angepasst` : kunden;
 }
 
-export function ClientFormatFilter({ view, clients, matrix }: { view: View; clients: Client[]; matrix: FormatMatrix }) {
+export function ClientFormatFilter({ clients, matrix }: { clients: Client[]; matrix: FormatMatrix }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<FormatMatrix>(matrix);
   const [pending, startTransition] = useTransition();
@@ -74,7 +74,7 @@ export function ClientFormatFilter({ view, clients, matrix }: { view: View; clie
   };
   const close = () => {
     setOpen(false);
-    if (encodeMatrix(draft) !== encodeMatrix(matrix)) startTransition(() => save(view, draft));
+    if (encodeMatrix(draft) !== encodeMatrix(matrix)) startTransition(() => save(draft));
   };
 
   return (
@@ -205,7 +205,7 @@ export function ClientFormatFilter({ view, clients, matrix }: { view: View; clie
 
 // Aktiver Filter auf einen Blick: Kunden mit eingeschränkten Formaten als Chips (✕ = wieder komplett),
 // ausgeblendete Kunden zusammengefasst
-export function ClientFormatChips({ view, clients, matrix }: { view: View; clients: Client[]; matrix: FormatMatrix }) {
+export function ClientFormatChips({ clients, matrix }: { clients: Client[]; matrix: FormatMatrix }) {
   const [pending, startTransition] = useTransition();
   if (isUnfiltered(matrix)) return null;
   const partial = clients.filter((c) => {
@@ -213,7 +213,7 @@ export function ClientFormatChips({ view, clients, matrix }: { view: View; clien
     return n > 0 && n < ALL_FORMATS.length;
   });
   const hidden = clients.filter((c) => (matrix[c.id] ?? ALL_FORMATS).length === 0);
-  const update = (change: FormatMatrix) => startTransition(() => save(view, { ...matrix, ...change }));
+  const update = (change: FormatMatrix) => startTransition(() => save({ ...matrix, ...change }));
   const chip = "inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs";
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${pending ? "opacity-60" : ""}`} aria-label="Aktiver Filter" data-testid="filter-chips">

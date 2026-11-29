@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
-import { clientLogos, listCustomers, loadJobs, loadViewFilters, unreadByJob } from "@/lib/queries";
+import { clientLogos, filterClientsFor, loadJobs, loadViewFilters, unreadByJob } from "@/lib/queries";
 import { isConnected } from "@/lib/frameio";
-import { clientIdsOfCutter, jobScope } from "@/lib/access";
+import { jobScope } from "@/lib/access";
 import { BOARD_COLUMNS } from "@/lib/status";
 import { decodeMatrix, matrixShows } from "@/lib/client-format-filter";
 import { ClientFormatChips, ClientFormatFilter } from "@/app/components/client-format-filter";
@@ -29,14 +29,8 @@ async function Board({ searchParams }: { searchParams: PageProps<"/board">["sear
     (BOARD_COLUMNS as readonly string[]).includes(j.status),
   );
 
-  // Kunden-Filter (?k=id1,id2): Admins alle Kunden, Cutter ihre freigegebenen + die aus eigenen Projekten
-  const allClients = await listCustomers();
-  const allowedIds =
-    me.role === "admin" ? null : new Set([...(await clientIdsOfCutter(me.id)), ...visible.map((j) => j.customerId)]);
-  const clients = allClients.filter((c) => !allowedIds || allowedIds.has(c.id));
-  // Gespeicherter Multifilter des Nutzers: je Kunde die angezeigten Formate (lib/client-format-filter.ts)
-  const saved = await loadViewFilters(me.id, "board");
-  const filterClients = clients.map((c) => ({ id: c.id, name: c.name }));
+  // Gemeinsamer Multifilter Kunde × Format für Board und Kalender (lib/client-format-filter.ts)
+  const [filterClients, saved] = await Promise.all([filterClientsFor(me), loadViewFilters(me.id, "board")]);
   const matrix = decodeMatrix(saved, filterClients.map((c) => c.id));
   const href = (extra?: string) => (extra ? `/board?${extra}` : "/board");
 
@@ -46,10 +40,10 @@ async function Board({ searchParams }: { searchParams: PageProps<"/board">["sear
     <>
       <AutoRefresh seconds={10} />
       <PageHeader title="Board">
-        {filterClients.length > 0 && <ClientFormatFilter view="board" clients={filterClients} matrix={matrix} />}
+        {filterClients.length > 0 && <ClientFormatFilter clients={filterClients} matrix={matrix} />}
       </PageHeader>
       <div className="-mt-2 px-4 pb-4 empty:hidden sm:px-6 md:px-10">
-        <ClientFormatChips view="board" clients={filterClients} matrix={matrix} />
+        <ClientFormatChips clients={filterClients} matrix={matrix} />
       </div>
 
       {/* Nur falls Frame.io (noch) nicht verbunden ist – sonst unsichtbar */}
@@ -68,7 +62,7 @@ async function Board({ searchParams }: { searchParams: PageProps<"/board">["sear
         </div>
       )}
 
-      {/* Ein Board für alle Formate – oben per Multifilter je Kunde auf Shortform / Longform / Clipping eingrenzen */}
+      {/* Ein Board für alle Formate – oben per Multifilter je Kunde auf Shortform / Longform eingrenzen */}
       <div className="px-4 pb-10 sm:px-6 md:px-10">
         <Kanban jobs={jobs} meId={me.id} unread={unread} logos={logos} hrefFor={(id) => href(`job=${id}`)} />
       </div>

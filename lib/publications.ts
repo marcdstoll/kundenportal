@@ -19,9 +19,9 @@ export const PLATFORM_PLACEHOLDERS: Record<PublicationPlatform, string> = {
 // Links lassen sich erst eintragen, wenn das Video fertig ist
 export const PUBLICATION_STATUSES = ["ready_to_post", "online"];
 
-// Disziplinen der Rangliste: Shortform + Clipping gemeinsam, Longform getrennt
+// Disziplinen der Rangliste: Shortform und Longform getrennt
 export const DISCIPLINES = {
-  short: { label: "Shortform + Clipping", formats: ["shortform", "clipping"] },
+  short: { label: "Shortform", formats: ["shortform"] },
   long: { label: "Longform", formats: ["longform"] },
 } as const;
 export type Discipline = keyof typeof DISCIPLINES;

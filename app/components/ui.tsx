@@ -20,7 +20,6 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 export const FORMAT_COLORS: Record<string, string> = {
   shortform: "#4aa8ff",
   longform: "#ff8a4a",
-  clipping: "#3dd6c6",
 };
 
 export function FormatTag({ format }: { format: string }) {

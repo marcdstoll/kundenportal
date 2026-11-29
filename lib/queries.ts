@@ -368,6 +368,25 @@ export async function listCustomers() {
   return db.select({ id: customers.id, name: customers.name }).from(customers).orderBy(asc(customers.name));
 }
 
+// Kunden im gemeinsamen Board-/Kalender-Filter: Admins alle; Cutter ihre freigegebenen Kunden
+// plus die Kunden der Projekte, denen sie zugeordnet sind. Auf beiden Seiten dieselbe Liste,
+// damit eine gespeicherte Auswahl auf der einen Seite nichts von der anderen verliert.
+export async function filterClientsFor(me: { id: string; role: string }) {
+  if (me.role !== "admin" && me.role !== "cutter") return [];
+  const all = await listCustomers();
+  if (me.role === "admin") return all;
+  const [freigegeben, zugeordnet] = await Promise.all([
+    db.select({ id: cutterClients.clientId }).from(cutterClients).where(eq(cutterClients.cutterId, me.id)),
+    db
+      .selectDistinct({ id: jobs.customerId })
+      .from(jobCutters)
+      .innerJoin(jobs, eq(jobs.id, jobCutters.jobId))
+      .where(eq(jobCutters.userId, me.id)),
+  ]);
+  const allowed = new Set([...freigegeben, ...zugeordnet].map((r) => r.id));
+  return all.filter((c) => allowed.has(c.id));
+}
+
 // Nutzer-IDs eines Kunden (für Benachrichtigungen)
 export async function memberIds(customerId: string) {
   const rows = await db

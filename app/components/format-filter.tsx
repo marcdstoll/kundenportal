@@ -2,7 +2,7 @@ import { FORMATS } from "@/lib/status";
 import { FORMAT_COLORS } from "./ui";
 import { FilterButton } from "./filter-button";
 
-// Filter-Chips für Shortform / Longform / Clipping – einzeln oder kombiniert.
+// Filter-Chips für Shortform / Longform – einzeln oder kombiniert.
 // Klick schaltet ein Format an/aus; mindestens eines bleibt immer aktiv. Gespeichert pro Nutzer (Board).
 export function FormatFilter({ active }: { active: string[] }) {
   const all = FORMATS.map((f) => f.value as string);

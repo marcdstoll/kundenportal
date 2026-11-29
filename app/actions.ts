@@ -206,7 +206,7 @@ export async function createJob(input: NewJobInput) {
     if (!FORMATS.some((f) => f.value === input.format)) {
       throw new Error("Bitte ein Format auswählen.");
     }
-    // Videolänge: feste Kategorie je Format, bei Clipping keine
+    // Videolänge: feste Kategorie je Format
     const lengths = VIDEO_LENGTHS[input.format] ?? [];
     if (lengths.length > 0 && !lengths.includes(input.videoLength)) throw new Error("Bitte eine Videolänge auswählen.");
     if (lengths.length === 0) input.videoLength = "";
@@ -682,7 +682,11 @@ export async function updateJobDetails(jobId: string, input: JobDetailsInput) {
     const platforms = [...new Set(input.platforms.map((p) => p.trim()).filter(Boolean))];
     if (platforms.length === 0) throw new Error("Bitte mindestens eine Plattform auswählen.");
     const lengths = VIDEO_LENGTHS[job.format] ?? [];
-    if (lengths.length > 0 && !lengths.includes(input.videoLength)) throw new Error("Bitte eine Videolänge auswählen.");
+    // Ehemalige Clipping-Projekte haben keine Länge – leer lassen ist dort weiter erlaubt
+    const keepsEmptyLength = input.videoLength === "" && !job.videoLength;
+    if (lengths.length > 0 && !keepsEmptyLength && !lengths.includes(input.videoLength)) {
+      throw new Error("Bitte eine Videolänge auswählen.");
+    }
     let materialLink = input.materialLink.trim();
     if (materialLink.length > 500) throw new Error("Der Link ist zu lang.");
     if (materialLink && !/^https?:\/\//i.test(materialLink)) materialLink = `https://${materialLink}`;

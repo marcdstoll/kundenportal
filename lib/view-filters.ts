@@ -1,11 +1,12 @@
 // Filter, die sich jede Ansicht pro Nutzer merkt (gespeichert in profiles.view_filters).
-// Jede Ansicht hat ihre eigenen Werte – der Kalender ist z. B. unabhängig vom Board.
+// Jede Ansicht hat ihre eigenen Werte – nur der Multifilter Kunde × Format gilt für Board und Kalender gemeinsam
+// (gespeichert unter „board“).
 //   k = Kunden (IDs, kommagetrennt), f = Formate, p = Prioritäten, s = Status bzw. Sortierspalte,
 //   d = Sortierrichtung bzw. Disziplin (Hall of Fame), c = gewählte Person bzw. Client (Reiter),
 //   m = Zuordnung (ToDos: alle / mir zugewiesen / von mir erstellt),
 //   o = aufgeklappte Bereiche (Kunden-Übersicht: kalender, projekte),
 //   z = Zeitraum (Hall of Fame: all, 7, 30),
-//   m = Multifilter Kunde × Format (Board, Kalender – siehe lib/client-format-filter.ts)
+//   m = Multifilter Kunde × Format (Board und Kalender gemeinsam – siehe lib/client-format-filter.ts)
 export const VIEW_FILTER_KEYS = {
   board: ["k", "f", "m"],
   kalender: ["k", "m"],

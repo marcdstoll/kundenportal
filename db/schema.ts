@@ -26,7 +26,7 @@ export const frameioConnection = pgTable("frameio_connection", {
 
 // Ein Projekt eines Clients
 // status: entwurf → todo → in_arbeit → feedback → ready_to_post → online (oder storniert)
-// format: shortform | longform | clipping
+// format: shortform | longform
 // ---------- Kunden ----------
 // Ein Kunde ist eine Firma/Marke mit einem oder mehreren Nutzern (customer_members).
 // Übernommene Altkunden haben dieselbe ID wie ihr erster Nutzer.
