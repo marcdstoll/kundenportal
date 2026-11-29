@@ -176,7 +176,7 @@ export function NewJobForm({ clients, isStaff, cutters }: Props) {
 
       <div className="space-y-1.5">
         <span className="text-sm text-muted">Format</span>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {FORMATS.map((f) => (
             <button
               key={f.value}
