@@ -395,7 +395,7 @@ export async function JobDrawer({
           {(isAdmin || isAssigned) && (job.status !== "todo" || isAdmin) ? (
             <CutterField
               jobId={job.id}
-              cutterIds={job.cutters.map((c) => c.id)}
+              cutters={job.cutters.map((c) => ({ id: c.id, name: c.name }))}
               staff={staff.map((s) => ({ id: s.id, name: s.name }))}
               isAdmin={isAdmin}
             />
