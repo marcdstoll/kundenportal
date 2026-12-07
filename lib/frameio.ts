@@ -284,36 +284,65 @@ const linkCache = new Map<string, { links: FileLinks; at: number }>();
 const usable = (l: FileLinks, purpose: LinkPurpose) =>
   purpose === "play" ? l.transcoded : purpose === "thumb" ? !!l.thumbUrl : purpose === "inline" ? !!l.inlineUrl : false;
 
-export async function getFileLinks(fileId: string, purpose: LinkPurpose = "download"): Promise<FileLinks> {
-  const hit = linkCache.get(fileId);
-  if (hit && Date.now() - hit.at < LINK_CACHE_MS && usable(hit.links, purpose)) return hit.links;
+// Frame.io liefert je Fassung unterschiedliche Felder: original → download_url/inline_url,
+// high_quality (beste umgerechnete Fassung) → download_url, thumbnail → url/download_url.
+// Ein <video> spielt auch Links mit „Content-Disposition: attachment“ ab.
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+
+async function fetchLinks(fileId: string, include: string) {
   const { accountId } = await getTarget();
-  let res;
-  try {
-    res = await frameio(
-      `/accounts/${accountId}/files/${fileId}?include=media_links.original,media_links.high_quality,media_links.thumbnail`,
-    );
-  } catch (e) {
-    // Falls Frame.io umgerechnete Fassung/Vorschaubild hier nicht anbietet: nur das Original
-    if (!(e instanceof FrameioError) || ![400, 422].includes(e.status)) throw e;
-    res = await frameio(`/accounts/${accountId}/files/${fileId}?include=media_links.original`);
+  const res = await frameio(`/accounts/${accountId}/files/${fileId}?include=${include}`);
+  return (res?.data?.media_links ?? {}) as Record<string, Record<string, unknown> | null | undefined>;
+}
+
+export async function getFileLinks(fileId: string, purpose: LinkPurpose = "download"): Promise<FileLinks> {
+  const key = purpose === "thumb" ? `${fileId}:thumb` : fileId;
+  const hit = linkCache.get(key);
+  if (hit && Date.now() - hit.at < LINK_CACHE_MS && usable(hit.links, purpose)) return hit.links;
+
+  let links: FileLinks;
+  if (purpose === "thumb") {
+    // Vorschaubild separat abfragen, damit die Links fürs Abspielen/Herunterladen unberührt bleiben
+    const m = await fetchLinks(fileId, "media_links.thumbnail");
+    links = {
+      downloadUrl: null,
+      inlineUrl: null,
+      playUrl: null,
+      thumbUrl: str(m.thumbnail?.url) ?? str(m.thumbnail?.download_url),
+      transcoded: false,
+    };
+  } else {
+    let m;
+    try {
+      m = await fetchLinks(fileId, "media_links.original,media_links.high_quality");
+    } catch (e) {
+      // Falls Frame.io die umgerechnete Fassung hier nicht anbietet: nur das Original
+      if (!(e instanceof FrameioError) || ![400, 422].includes(e.status)) throw e;
+      m = await fetchLinks(fileId, "media_links.original");
+    }
+    const hq = str(m.high_quality?.inline_url) ?? str(m.high_quality?.url) ?? str(m.high_quality?.download_url);
+    const originalInline = str(m.original?.inline_url);
+    const originalDownload = str(m.original?.download_url);
+    links = {
+      downloadUrl: originalDownload,
+      inlineUrl: originalInline ?? originalDownload,
+      playUrl: hq ?? originalInline ?? originalDownload,
+      thumbUrl: null,
+      transcoded: !!hq,
+    };
+    if (!links.playUrl) {
+      // Zur Fehlersuche: welche Fassungen Frame.io geliefert hat (ohne Links)
+      const shape = Object.fromEntries(
+        Object.entries(m).map(([k, v]) => [k, v ? Object.keys(v).filter((f) => str(v[f])) : null]),
+      );
+      console.warn(`[Frame.io] Keine Links für Datei ${fileId}:`, JSON.stringify(shape));
+    }
   }
-  const original = res.data.media_links?.original;
-  const hq = res.data.media_links?.high_quality;
-  const thumb = res.data.media_links?.thumbnail;
-  const hqUrl = (hq?.url as string | undefined) ?? null;
-  const links: FileLinks = {
-    downloadUrl: (original?.download_url as string | undefined) ?? null,
-    inlineUrl: (original?.inline_url as string | undefined) ?? null,
-    playUrl: hqUrl ?? (original?.inline_url as string | undefined) ?? null,
-    thumbUrl: (thumb?.url as string | undefined) ?? (thumb?.download_url as string | undefined) ?? null,
-    transcoded: !!hqUrl,
-  };
   if (links.playUrl || links.thumbUrl || links.inlineUrl) {
     if (linkCache.size > 2000) {
       for (const [k, v] of linkCache) if (Date.now() - v.at >= LINK_CACHE_MS) linkCache.delete(k);
     }
-    linkCache.set(fileId, { links, at: Date.now() });
+    linkCache.set(key, { links, at: Date.now() });
   }
   return links;
 }
