@@ -213,7 +213,7 @@ export async function createFolder(parentId: string, name: string) {
 
 // Öffentlicher Share-Link (für Kunden ohne Frame.io-Zugang) auf einen Ordner oder eine Datei:
 // ohne Passwort und Ablaufdatum, Kommentare und Download erlaubt. Neue Dateien im Ordner erscheinen automatisch.
-export async function createShare(assetId: string, name: string) {
+export async function createShare(assetId: string, name: string, opts: { comments?: boolean } = {}) {
   const { accountId, projectId } = await getTarget();
   const res = await frameio(`/accounts/${accountId}/projects/${projectId}/shares`, {
     method: "POST",
@@ -223,7 +223,7 @@ export async function createShare(assetId: string, name: string) {
         name: name.replace(/\s+/g, " ").trim().slice(0, 200) || "Review",
         access: "public",
         asset_ids: [assetId],
-        commenting_enabled: true,
+        commenting_enabled: opts.comments ?? true,
         downloading_enabled: true,
         passphrase: null,
         expiration: null,
@@ -267,37 +267,50 @@ export async function createUpload(folderId: string, name: string, size: number)
 }
 
 // Zeitlich begrenzte Links zur Datei. Download = Original; Abspielen = von Frame.io umgerechnete Fassung
-// (H.264, läuft in jedem Browser), solange es die noch nicht gibt das Original.
-// Die Links gelten bis zu 24 h – sie werden 10 Min. zwischengespeichert, damit erneutes Öffnen Frame.io nicht belastet.
-export type FileLinks = { downloadUrl: string | null; inlineUrl: string | null; playUrl: string | null; transcoded: boolean };
+// (H.264, läuft in jedem Browser), solange es die noch nicht gibt das Original; dazu das Vorschaubild.
+// Die Links gelten bis zu 24 h. Downloads holen immer einen frischen Link (Empfehlung von Frame.io);
+// Abspielen, Ansehen und Vorschaubilder werden 10 Min. zwischengespeichert, damit Listen Frame.io nicht belasten.
+export type FileLinks = {
+  downloadUrl: string | null;
+  inlineUrl: string | null;
+  playUrl: string | null;
+  thumbUrl: string | null;
+  transcoded: boolean;
+};
+export type LinkPurpose = "play" | "download" | "thumb" | "inline";
 const LINK_CACHE_MS = 10 * 60 * 1000;
 const linkCache = new Map<string, { links: FileLinks; at: number }>();
 
-export async function getFileLinks(fileId: string, purpose: "play" | "download" = "download"): Promise<FileLinks> {
+const usable = (l: FileLinks, purpose: LinkPurpose) =>
+  purpose === "play" ? l.transcoded : purpose === "thumb" ? !!l.thumbUrl : purpose === "inline" ? !!l.inlineUrl : false;
+
+export async function getFileLinks(fileId: string, purpose: LinkPurpose = "download"): Promise<FileLinks> {
   const hit = linkCache.get(fileId);
-  if (hit && Date.now() - hit.at < LINK_CACHE_MS && (purpose === "download" ? hit.links.downloadUrl : hit.links.transcoded)) {
-    return hit.links;
-  }
+  if (hit && Date.now() - hit.at < LINK_CACHE_MS && usable(hit.links, purpose)) return hit.links;
   const { accountId } = await getTarget();
   let res;
   try {
-    res = await frameio(`/accounts/${accountId}/files/${fileId}?include=media_links.original,media_links.high_quality`);
+    res = await frameio(
+      `/accounts/${accountId}/files/${fileId}?include=media_links.original,media_links.high_quality,media_links.thumbnail`,
+    );
   } catch (e) {
-    // Falls Frame.io die umgerechnete Fassung hier nicht anbietet: nur das Original
+    // Falls Frame.io umgerechnete Fassung/Vorschaubild hier nicht anbietet: nur das Original
     if (!(e instanceof FrameioError) || ![400, 422].includes(e.status)) throw e;
     res = await frameio(`/accounts/${accountId}/files/${fileId}?include=media_links.original`);
   }
   const original = res.data.media_links?.original;
   const hq = res.data.media_links?.high_quality;
+  const thumb = res.data.media_links?.thumbnail;
   const hqUrl = (hq?.url as string | undefined) ?? null;
   const links: FileLinks = {
     downloadUrl: (original?.download_url as string | undefined) ?? null,
     inlineUrl: (original?.inline_url as string | undefined) ?? null,
     playUrl: hqUrl ?? (original?.inline_url as string | undefined) ?? null,
+    thumbUrl: (thumb?.url as string | undefined) ?? (thumb?.download_url as string | undefined) ?? null,
     transcoded: !!hqUrl,
   };
-  if (links.downloadUrl || links.playUrl) {
-    if (linkCache.size > 1000) {
+  if (links.playUrl || links.thumbUrl || links.inlineUrl) {
+    if (linkCache.size > 2000) {
       for (const [k, v] of linkCache) if (Date.now() - v.at >= LINK_CACHE_MS) linkCache.delete(k);
     }
     linkCache.set(fileId, { links, at: Date.now() });

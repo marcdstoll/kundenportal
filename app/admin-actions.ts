@@ -665,6 +665,19 @@ export async function updateCustomer(
   });
 }
 
+// Rohmaterial X Tage nach „Online“ automatisch löschen (null = nie)
+export async function setRawRetention(customerId: string, days: number | null) {
+  return run(async () => {
+    await requireUser("admin");
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) {
+      throw new Error("Bitte eine Zahl zwischen 1 und 3650 eingeben.");
+    }
+    await db.update(customers).set({ rawRetentionDays: days }).where(eq(customers.id, customerId));
+    refresh();
+    return null;
+  });
+}
+
 // Banner der Kunden-Übersicht (nur Agentur-Admins, gesetzt in der Kundenansicht).
 // image: data-URL, null = entfernen, undefined = unverändert · pos: senkrechte Bildposition 0–100 %
 export async function setCustomerBanner(customerId: string, input: { image?: string | null; pos?: number }) {

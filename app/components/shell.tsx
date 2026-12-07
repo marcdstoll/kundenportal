@@ -39,6 +39,7 @@ function navFor(role: string): NavItem[] {
   if (role === "cutter") {
     // Cutter: keine Verwaltung, nur die eigene Arbeit und die betreuten Kunden
     return [
+      { href: "/uebersicht", label: "Übersicht" },
       { href: "/board", label: "Board" },
       { href: "/kalender", label: "Kalender" },
       { href: "/nach-cutter", label: "Meine Projekte" },
@@ -46,6 +47,7 @@ function navFor(role: string): NavItem[] {
     ];
   }
   return [
+    { href: "/uebersicht", label: "Übersicht" },
     { href: "/board", label: "Board" },
     { href: "/kalender", label: "Kalender" },
     { href: "/nach-cutter", label: "Nach Cutter" },

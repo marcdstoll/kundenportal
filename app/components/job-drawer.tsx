@@ -16,6 +16,7 @@ import { groupHistory, groupLabel } from "@/lib/job-history";
 import { CUSTOMER_DATE_STATUSES, CUSTOMER_VIDEO_STATUSES, statusColor } from "@/lib/status";
 import { canSeeJob } from "@/lib/access";
 import { CopyButton } from "./copy-button";
+import { RawFileList } from "./raw-file-list";
 import { CutterField } from "./cutter-field";
 import { ExternalLink, FormatTag, Person, StatusBadge, formatDate, formatDateTime, formatSize, shortLink } from "./ui";
 import { JobControls } from "./job-controls";
@@ -36,7 +37,6 @@ import {
   CancelRequestForm,
   CommentForm,
   JobComment,
-  DeleteFileButton,
   DeleteJobButton,
   DuplicateForm,
   MarkRead,
@@ -214,60 +214,16 @@ function CancelBanner({ job, isAdmin }: { job: JobView; isAdmin: boolean }) {
   );
 }
 
-// Dateiübersicht: Name, Größe, Upload-Datum, wer, "Neu"-Markierung, ggf. Löschen
-function FileList({
-  files,
-  unread,
-  canDownload,
-  canDelete,
-}: {
-  files: JobFileView[];
-  unread: Set<string>;
-  canDownload: boolean;
-  canDelete: boolean;
-}) {
-  if (files.length === 0) return <p className="text-sm text-muted">Noch keine Dateien.</p>;
-  const total = files.reduce((sum, f) => sum + f.size, 0);
-  // Standardmäßig zugeklappt – bei vielen Dateien (z. B. 30 Clips) bleibt das Panel übersichtlich
-  return (
-    <details className="group rounded-lg border border-line text-sm" data-testid="file-list">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 select-none [&::-webkit-details-marker]:hidden">
-        <span aria-hidden className="text-xs text-muted transition-transform group-open:rotate-90">
-          ▶
-        </span>
-        <span className="flex-1">
-          {files.length} {files.length === 1 ? "Datei" : "Dateien"}
-          <span className="text-muted"> · {formatSize(total)}</span>
-        </span>
-        <NewMarker show={files.some((f) => unread.has(f.id))} />
-      </summary>
-      <ul className="divide-y divide-line border-t border-line">
-        {files.map((f) => (
-          <li key={f.id} className="flex items-center gap-3 px-3 py-2">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="truncate">{f.name}</span>
-                <NewMarker show={unread.has(f.id)} />
-              </div>
-              <p className="text-xs text-muted">
-                {formatDateTime(f.createdAt)}
-                {f.uploaderName ? ` · ${f.uploaderName}` : ""}
-                {f.late ? " · nachgereicht" : ""}
-              </p>
-            </div>
-            <span className="shrink-0 text-xs text-muted">{formatSize(f.size)}</span>
-            {canDownload && (
-              <a href={`/api/files/${f.id}?mode=download`} className="shrink-0 text-xs text-accent hover:underline">
-                Laden
-              </a>
-            )}
-            {canDelete && <DeleteFileButton fileId={f.id} name={f.name} />}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
+
+// Nur was die Liste braucht (keine Frame.io-IDs an den Browser)
+const rawFileView = (f: JobFileView) => ({
+  id: f.id,
+  name: f.name,
+  size: f.size,
+  createdAt: f.createdAt,
+  uploaderName: f.uploaderName,
+  late: f.late,
+});
 
 const ROLE_LABELS: Record<string, string> = { kunde: "Client", cutter: "Cutter", admin: "Admin" };
 
@@ -411,7 +367,7 @@ export async function JobDrawer({
         </Row>
         <Row label="Footage">
           {job.frameioFolderUrl ? (
-            <LinkWithCopy href={job.frameioFolderUrl} />
+            <LinkWithCopy href={job.footageShareUrl ?? job.frameioFolderUrl} />
           ) : (
             <span className="text-muted">–</span>
           )}
@@ -469,12 +425,8 @@ export async function JobDrawer({
         }
         action={rawFiles.length > 1 ? <DownloadAll fileIds={rawFiles.map((f) => f.id)} /> : undefined}
       >
-        <FileList
-          files={rawFiles}
-          unread={unread.files}
-          canDownload
-          canDelete={isAdmin}
-        />
+        <RawFileList files={rawFiles.map(rawFileView)} unread={[...unread.files]} canDownload canDelete={isAdmin} />
+        {job.rawDeletedAt && <p className="text-xs text-muted">Gelöscht am {formatDateTime(job.rawDeletedAt)}</p>}
         {job.status !== "storniert" && <AddFiles jobId={job.id} title={job.title} />}
       </Section>
 
@@ -673,7 +625,8 @@ export async function CustomerJobDrawer({
       />
 
       <Section title="Deine Dateien">
-        <FileList files={rawFiles} unread={unread.files} canDownload canDelete={canDelete} />
+        <RawFileList files={rawFiles.map(rawFileView)} unread={[...unread.files]} canDownload canDelete={canDelete} />
+        {job.rawDeletedAt && <p className="text-xs text-muted">Gelöscht am {formatDateTime(job.rawDeletedAt)}</p>}
         {job.status !== "storniert" && (
           <AddFiles jobId={job.id} title={job.title} label="Weiteres Material hochladen" />
         )}

@@ -9,7 +9,8 @@ import { canSeeJob } from "@/lib/access";
 import { viewerOf } from "@/lib/session";
 
 // Leitet zu einem kurzlebigen Frame.io-Link weiter, nachdem die Berechtigung geprüft wurde.
-// ?mode=download → Originaldatei herunterladen, ?mode=play → im Player abspielen (umgerechnete Fassung, sonst Original)
+// ?mode=download → Originaldatei herunterladen, ?mode=play → im Player abspielen (umgerechnete Fassung, sonst Original),
+// ?mode=inline → Original im Browser anzeigen (Bilder, Audio), ?mode=thumb → Vorschaubild
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/files/[id]">) {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return new Response("Nicht angemeldet", { status: 401 });
@@ -36,13 +37,23 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/files/[id]">
   if (!allowed) return new Response("Keine Berechtigung", { status: 403 });
 
   try {
-    const play = req.nextUrl.searchParams.get("mode") === "play";
-    const links = await getFileLinks(row.file.frameioFileId, play ? "play" : "download");
-    const target = play ? links.playUrl : links.downloadUrl;
+    const mode = req.nextUrl.searchParams.get("mode");
+    const purpose = mode === "play" || mode === "thumb" || mode === "inline" ? mode : "download";
+    const links = await getFileLinks(row.file.frameioFileId, purpose);
+    const target = {
+      play: links.playUrl,
+      thumb: links.thumbUrl,
+      inline: links.inlineUrl,
+      download: links.downloadUrl,
+    }[purpose];
     if (!target) {
+      if (purpose === "thumb") return new Response(null, { status: 404 });
       return new Response("Die Datei wird noch verarbeitet. Bitte gleich nochmal versuchen.", { status: 409 });
     }
-    return NextResponse.redirect(target);
+    const res = NextResponse.redirect(target);
+    // Vorschaubilder: Browser darf die Weiterleitung kurz merken (kein neuer Frame.io-Abruf beim Scrollen)
+    if (purpose === "thumb") res.headers.set("Cache-Control", "private, max-age=300");
+    return res;
   } catch (e) {
     console.error(e);
     return new Response("Datei ist gerade nicht erreichbar.", { status: 502 });

@@ -21,7 +21,7 @@ export async function autoOnline() {
   for (const { id } of due) {
     const updated = await db
       .update(jobs)
-      .set({ status: "online", updatedAt: new Date() })
+      .set({ status: "online", onlineAt: new Date(), updatedAt: new Date() })
       .where(and(eq(jobs.id, id), eq(jobs.status, "ready_to_post")))
       .returning({ id: jobs.id });
     if (!updated.length) continue;

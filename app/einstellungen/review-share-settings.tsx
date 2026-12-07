@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { runReviewShareBatch } from "@/app/review-share-actions";
+import { runFootageShareBatch, runReviewShareBatch } from "@/app/review-share-actions";
 import { buttonSecondary } from "@/app/components/ui";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Bestehende Review-Links durch Share-Links ersetzen – in Portionen (Frame.io: max. 10 Shares pro Minute)
-export function ReviewShareButton({ missing }: { missing: number }) {
+export function ReviewShareButton({ missing, kind = "review" }: { missing: number; kind?: "review" | "footage" }) {
   const router = useRouter();
   const [running, setRunning] = useState(false);
   const [state, setState] = useState<{ done: number; failed: number; remaining: number } | null>(null);
@@ -22,7 +22,7 @@ export function ReviewShareButton({ missing }: { missing: number }) {
     let first = true;
     try {
       for (;;) {
-        const r = await runReviewShareBatch(first);
+        const r = await (kind === "footage" ? runFootageShareBatch : runReviewShareBatch)(first);
         first = false;
         done += r.done;
         failed += r.failed;

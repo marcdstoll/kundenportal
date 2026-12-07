@@ -556,7 +556,7 @@ export function NewMarker({ show }: { show: boolean }) {
 
 // Kunde entscheidet: freigeben oder Änderungen wünschen
 export function ClientDecision({ jobId }: { jobId: string }) {
-  const [mode, setMode] = useState<"idle" | "changes">("idle");
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -569,53 +569,78 @@ export function ClientDecision({ jobId }: { jobId: string }) {
     if (!res.ok) setError(res.error);
   }
 
-  async function requestChanges() {
-    if (!text.trim()) return setError("Bitte beschreib kurz, was geändert werden soll.");
+  // Zurückschicken – Kommentar optional (wird als Kommentar gespeichert, damit der Cutter ihn sieht)
+  async function sendBackToCutter() {
     setBusy(true);
     setError(null);
-    // Wunsch wird als Kommentar gespeichert, damit der Cutter ihn sieht
     const res = await clientRequestChanges(jobId, text);
     setBusy(false);
-    if (!res.ok) setError(res.error);
-  }
-
-  if (mode === "changes") {
-    return (
-      <div className="space-y-2">
-        <FormatField>
-          <textarea
-            rows={3}
-            className={inputField}
-            placeholder="Was soll geändert werden? (wird als Kommentar gespeichert)"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            disabled={busy}
-          />
-        </FormatField>
-        <div className="flex justify-end gap-2">
-          <button type="button" className={buttonSecondary} onClick={() => setMode("idle")} disabled={busy}>
-            Abbrechen
-          </button>
-          <button type="button" className={buttonPrimary} onClick={requestChanges} disabled={busy}>
-            Änderungen senden
-          </button>
-        </div>
-        <ErrorText error={error} />
-      </div>
-    );
+    if (!res.ok) return setError(res.error);
+    setOpen(false);
+    setText("");
   }
 
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={buttonSecondary} onClick={() => setMode("changes")} disabled={busy}>
+        <button
+          type="button"
+          className={buttonSecondary}
+          onClick={() => {
+            setError(null);
+            setOpen(true);
+          }}
+          disabled={busy}
+        >
           Zurückschicken
         </button>
         <button type="button" className={buttonPrimary} onClick={approve} disabled={busy}>
           Video freigeben
         </button>
       </div>
-      <ErrorText error={error} />
+      {!open && <ErrorText error={error} />}
+      {open && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/55" onClick={() => !busy && setOpen(false)} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="send-back-title"
+            className="relative w-full max-w-md space-y-4 rounded-xl border border-line bg-surface p-5 shadow-2xl"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !busy) {
+                e.stopPropagation();
+                setOpen(false);
+              }
+            }}
+          >
+            <h2 id="send-back-title" className="text-base font-semibold">
+              Video zurückschicken
+            </h2>
+            <FormatField>
+              <textarea
+                autoFocus
+                rows={4}
+                className={inputField}
+                placeholder="Kommentar (optional)"
+                aria-label="Kommentar (optional)"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                disabled={busy}
+              />
+            </FormatField>
+            <ErrorText error={error} />
+            <div className="flex justify-end gap-2">
+              <button type="button" className={buttonSecondary} onClick={() => setOpen(false)} disabled={busy}>
+                Abbrechen
+              </button>
+              <button type="button" className={buttonPrimary} onClick={sendBackToCutter} disabled={busy}>
+                {busy ? "Einen Moment …" : "Zurückschicken"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

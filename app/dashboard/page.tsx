@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 
-// Leitet je nach Rolle weiter: Kunden zu ihrer Übersicht, Cutter und Admins zum Board
+// Startseite: alle Rollen landen auf ihrer Übersicht
 export default function DashboardPage() {
   return (
     <RoleRedirect />
@@ -11,6 +11,6 @@ export default function DashboardPage() {
 async function RoleRedirect() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  redirect(user.role === "kunde" ? "/uebersicht" : "/board");
+  redirect("/uebersicht");
   return null;
 }

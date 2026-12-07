@@ -47,6 +47,8 @@ export const customers = pgTable("customers", {
   notes: text("notes"),
   // Farbe des Kunden ("#rrggbb") für Board und Kalender
   color: text("color"),
+  // Rohmaterial so viele Tage nach „Online“ automatisch löschen (null = nie)
+  rawRetentionDays: integer("raw_retention_days").default(90),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -114,6 +116,13 @@ export const jobs = pgTable("jobs", {
   // Öffentlicher Frame.io-Share auf den Review-Ordner (Kunden haben keinen Frame.io-Zugang)
   reviewShareId: text("review_share_id"),
   reviewShareUrl: text("review_share_url"),
+  // Öffentlicher Frame.io-Share auf den Projektordner (Footage-Link)
+  footageShareId: text("footage_share_id"),
+  footageShareUrl: text("footage_share_url"),
+  // Seit wann das Projekt online ist (Grundlage für das automatische Löschen des Rohmaterials)
+  onlineAt: timestamp("online_at"),
+  // Rohmaterial wurde automatisch gelöscht
+  rawDeletedAt: timestamp("raw_deleted_at"),
 });
 
 // Welche Cutter an einem Projekt arbeiten (mehrere möglich)

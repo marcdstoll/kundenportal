@@ -7,6 +7,7 @@ import { OnboardingVideo, TestMailButton } from "./forms";
 import { ViewSyncButton } from "./hall-of-fame-settings";
 import { ReviewShareButton } from "./review-share-settings";
 import { countMissingReviewShares } from "@/lib/review-shares";
+import { countMissingFootageShares } from "@/lib/footage-shares";
 
 // Einstellungen (nur Admins): Onboarding-Videos, E-Mail-Versand, Hall of Fame (Views-Abruf)
 export default async function SettingsPage() {
@@ -14,10 +15,11 @@ export default async function SettingsPage() {
   if (!me) redirect("/login");
   if (me.role !== "admin") redirect("/dashboard");
 
-  const [kunde, cutter, missingShares] = await Promise.all([
+  const [kunde, cutter, missingShares, missingFootage] = await Promise.all([
     getSetting(SETTING_KEYS.onboardingKunde),
     getSetting(SETTING_KEYS.onboardingCutter),
     countMissingReviewShares(),
+    countMissingFootageShares(),
   ]);
   const smtp = mailInfo();
 
@@ -48,6 +50,11 @@ export default async function SettingsPage() {
         <section className="space-y-3" aria-label="Review-Links">
           <h2 className="font-medium">Review-Links</h2>
           <ReviewShareButton missing={missingShares} />
+        </section>
+
+        <section className="space-y-3" aria-label="Footage-Links">
+          <h2 className="font-medium">Footage-Links</h2>
+          <ReviewShareButton kind="footage" missing={missingFootage} />
         </section>
 
         <section className="space-y-3">

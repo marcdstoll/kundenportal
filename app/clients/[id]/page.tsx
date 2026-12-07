@@ -8,6 +8,7 @@ import { buttonSecondary } from "@/app/components/ui";
 import { FilterButton } from "@/app/components/filter-button";
 import { AssignmentSelect, DeleteCustomerButton } from "@/app/components/admin-forms";
 import { CustomerForm, MembersPanel } from "@/app/components/customer-forms";
+import { RawRetentionField } from "@/app/components/raw-retention-field";
 
 // Kunde bearbeiten (nur Admins): Profil, Farbe, betreuende Cutter, Nutzer
 export default async function ClientDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -72,6 +73,10 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             ) : (
               <p className="text-sm text-muted">Noch keine Cutter angelegt.</p>
             )}
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-sm font-medium">Rohmaterial automatisch löschen</h2>
+            <RawRetentionField customerId={id} days={client.rawRetentionDays} />
           </section>
           <section className="space-y-2">
             <h2 className="text-sm font-medium text-danger">Kunden löschen</h2>

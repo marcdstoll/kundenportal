@@ -17,6 +17,7 @@ import { ensureReviewShare } from "@/lib/review-shares";
 import { backToTodoIfNoCutter } from "@/lib/cutterless";
 import { todayVienna } from "@/lib/deadline";
 import { nameReviewFolder } from "@/lib/review-folder";
+import { ensureFootageShare } from "@/lib/footage-shares";
 import { logJob, statusChange } from "@/lib/job-log";
 
 // ---------- Hilfsfunktionen ----------
@@ -67,7 +68,14 @@ async function changeStatus(
 ) {
   const updated = await db
     .update(jobs)
-    .set({ status: to, updatedAt: new Date(), ...extra })
+    .set({
+      status: to,
+      updatedAt: new Date(),
+      // Online seit … (für das automatische Löschen des Rohmaterials)
+      ...(to === "online" && from !== "online" ? { onlineAt: new Date() } : {}),
+      ...(from === "online" && to !== "online" ? { onlineAt: null } : {}),
+      ...extra,
+    })
     .where(and(eq(jobs.id, jobId), eq(jobs.status, from)))
     .returning({ id: jobs.id });
   if (updated.length === 0) {
@@ -349,6 +357,7 @@ export async function submitJob(jobId: string) {
     if (files.length === 0 && me.role === "kunde") throw new Error("Bitte mindestens eine Datei hochladen.");
     const assigned = (await cutterIdsOf(jobId)).length > 0;
     await changeStatus(jobId, "entwurf", assigned ? "warteschlange" : "todo", { submittedAt: new Date() }, "Projekt abgeschickt");
+    await ensureFootageShare(job);
     refresh();
     return null;
   });
@@ -601,7 +610,6 @@ export async function clientRequestChanges(jobId: string, note: string) {
     if (me.role === "cutter") throw new Error("Keine Berechtigung.");
     if (me.role === "kunde" && job.customerId !== me.customerId) throw new Error("Keine Berechtigung.");
     const text = note.trim();
-    if (me.role === "kunde" && !text) throw new Error("Bitte beschreib kurz, was geändert werden soll.");
     if (text.length > 5000) throw new Error("Der Text ist zu lang (max. 5000 Zeichen).");
     await changeStatus(
       jobId,
@@ -737,7 +745,13 @@ export async function setStatus(jobId: string, status: string) {
     const goesOnline = status === "online" && before.status !== "online";
     await db
       .update(jobs)
-      .set({ status, ...(goesOnline && !before.publishDate ? { publishDate: todayVienna() } : {}), updatedAt: new Date() })
+      .set({
+        status,
+        ...(goesOnline && !before.publishDate ? { publishDate: todayVienna() } : {}),
+        ...(goesOnline ? { onlineAt: new Date() } : {}),
+        ...(status !== "online" && before.status === "online" ? { onlineAt: null } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(jobs.id, jobId));
     if (status !== before.status) await logJob(jobId, "Status geändert", statusChange(before.status, status));
     if (goesOnline) await nameReviewFolder(jobId, true);
@@ -1006,6 +1020,8 @@ export async function duplicateJob(jobId: string, title?: string) {
       // gleicher Frame.io-Ordner und gleiches Rohmaterial, eigener Review-Ordner beim ersten Upload
       frameioFolderId: job.frameioFolderId,
       frameioFolderUrl: job.frameioFolderUrl,
+      footageShareId: job.footageShareId,
+      footageShareUrl: job.footageShareUrl,
       rawFolderId: job.rawFolderId,
       onlineFolderId: job.onlineFolderId,
       parentJobId: job.parentJobId ?? job.id,

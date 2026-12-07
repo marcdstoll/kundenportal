@@ -448,6 +448,7 @@ export type CustomerView = {
   name: string;
   notes: string | null;
   color: string | null;
+  rawRetentionDays: number | null; // Rohmaterial X Tage nach Online löschen (null = nie)
   links: CustomerLinks;
   hasLogo: boolean;
   hasCover: boolean;
@@ -464,6 +465,7 @@ export async function loadCustomers(ids?: string[]): Promise<CustomerView[]> {
       name: customers.name,
       notes: customers.notes,
       color: customers.color,
+      rawRetentionDays: customers.rawRetentionDays,
       links: customers.links,
       linkList: customers.linkList,
       hasLogo: sql<boolean>`${customers.logo} is not null`,
@@ -504,6 +506,7 @@ export async function loadCustomers(ids?: string[]): Promise<CustomerView[]> {
     name: r.name,
     notes: r.notes,
     color: r.color,
+    rawRetentionDays: r.rawRetentionDays,
     links: parseLinks(r.linkList, r.links),
     hasLogo: !!r.hasLogo,
     hasCover: !!r.hasCover,
