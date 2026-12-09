@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { setBilled, setBilledMany } from "@/app/actions";
 import { useJobSelection } from "./job-selection";
@@ -24,6 +24,10 @@ export function BilledToggle({
   const [busy, setBusy] = useState(false);
   const sel = useJobSelection();
   const override = sel?.overrides.get(`${jobId}:${which}`);
+  // Sammeländerung: angezeigten Wert erst freigeben, wenn die neu geladenen Daten ihn bestätigen (kein Flackern)
+  useEffect(() => {
+    if (override !== undefined && override === billed) sel?.setOverrides([jobId], which, null);
+  }, [override, billed, sel, jobId, which]);
 
   return (
     <input
@@ -42,7 +46,7 @@ export function BilledToggle({
         if (group) sel!.setOverrides(group, which, next);
         const res = group ? await setBilledMany(group, next, which) : await setBilled(jobId, next, which);
         setBusy(false);
-        if (group) sel!.setOverrides(group, which, null);
+        if (group && !res.ok) sel!.setOverrides(group, which, null);
         if (!res.ok) setValue(!next);
         router.refresh();
       }}
