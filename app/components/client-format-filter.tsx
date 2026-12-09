@@ -21,13 +21,26 @@ const GROUPS = [
 type Group = (typeof GROUPS)[number];
 const has = (formats: string[], g: Group) => g.formats.some((f) => formats.includes(f));
 
-// Gespeichert unter „board“ – gilt für Board und Kalender gemeinsam
-function save(matrix: FormatMatrix) {
+// Standard: gespeichert unter „board“ – gilt für Board und Kalender gemeinsam; die Übersicht hat einen eigenen.
+// todos: nur Übersicht – ToDos in den Aufgaben anzeigen (undefined = kein Schalter)
+type FilterTarget = "board" | "uebersicht";
+function save(view: FilterTarget, matrix: FormatMatrix, todos?: boolean) {
   // k/f (alte Filter) leeren – ab jetzt gilt nur noch die Matrix
-  return saveViewFilter("board", { m: encodeMatrix(matrix), k: "", f: "" });
+  return saveViewFilter(view, {
+    m: encodeMatrix(matrix),
+    k: "",
+    f: "",
+    ...(todos === undefined ? {} : { t: todos ? "" : "0" }),
+  });
 }
 
-function summary(clients: Client[], matrix: FormatMatrix) {
+function summary(clients: Client[], matrix: FormatMatrix, todos?: boolean) {
+  const base = clientSummary(clients, matrix);
+  if (todos !== false) return base;
+  return isUnfiltered(matrix) ? "Ohne ToDos" : `${base} · ohne ToDos`;
+}
+
+function clientSummary(clients: Client[], matrix: FormatMatrix) {
   if (isUnfiltered(matrix)) return "Alle Kunden & Formate";
   const visible = clients.filter((c) => (matrix[c.id] ?? ALL_FORMATS).length > 0);
   if (visible.length === 0) return "Nichts ausgewählt";
@@ -37,12 +50,23 @@ function summary(clients: Client[], matrix: FormatMatrix) {
   return partial ? `${kunden} · angepasst` : kunden;
 }
 
-export function ClientFormatFilter({ clients, matrix }: { clients: Client[]; matrix: FormatMatrix }) {
+export function ClientFormatFilter({
+  clients,
+  matrix,
+  view = "board",
+  todos,
+}: {
+  clients: Client[];
+  matrix: FormatMatrix;
+  view?: FilterTarget;
+  todos?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<FormatMatrix>(matrix);
+  const [todoDraft, setTodoDraft] = useState(todos);
   const [pending, startTransition] = useTransition();
   const shown = open ? draft : matrix;
-  const filtered = !isUnfiltered(matrix);
+  const filtered = !isUnfiltered(matrix) || todos === false;
 
   const get = (id: string) => draft[id] ?? ALL_FORMATS;
   const setRow = (id: string, formats: string[]) => setDraft((d) => ({ ...d, [id]: ALL_FORMATS.filter((f) => formats.includes(f)) }));
@@ -70,11 +94,13 @@ export function ClientFormatFilter({ clients, matrix }: { clients: Client[]; mat
 
   const openMenu = () => {
     setDraft(matrix);
+    setTodoDraft(todos);
     setOpen(true);
   };
   const close = () => {
     setOpen(false);
-    if (encodeMatrix(draft) !== encodeMatrix(matrix)) startTransition(() => save(draft));
+    if (encodeMatrix(draft) !== encodeMatrix(matrix) || todoDraft !== todos)
+      startTransition(() => save(view, draft, todoDraft));
   };
 
   return (
@@ -88,7 +114,7 @@ export function ClientFormatFilter({ clients, matrix }: { clients: Client[]; mat
           filtered ? "border-accent text-text" : "border-line text-muted"
         } ${pending ? "opacity-60" : ""}`}
       >
-        {summary(clients, shown)}
+        {summary(clients, shown, open ? todoDraft : todos)}
         <span aria-hidden className="text-xs">
           ▾
         </span>
@@ -184,10 +210,24 @@ export function ClientFormatFilter({ clients, matrix }: { clients: Client[]; mat
               </table>
               {clients.length === 0 && <p className="px-2 py-1.5 text-sm text-muted">Noch keine Kunden.</p>}
             </div>
+            {todoDraft !== undefined && (
+              <label className="flex cursor-pointer items-center gap-2 border-t border-line px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={todoDraft}
+                  onChange={(e) => setTodoDraft(e.target.checked)}
+                  className="size-4 accent-[var(--accent)]"
+                />
+                ToDos
+              </label>
+            )}
             <div className="flex items-center justify-between border-t border-line px-3 py-2">
               <button
                 type="button"
-                onClick={() => setDraft(Object.fromEntries(clients.map((c) => [c.id, [...ALL_FORMATS]])))}
+                onClick={() => {
+                  setDraft(Object.fromEntries(clients.map((c) => [c.id, [...ALL_FORMATS]])));
+                  if (todoDraft !== undefined) setTodoDraft(true);
+                }}
                 className="text-xs text-muted hover:text-text"
               >
                 Zurücksetzen
@@ -205,15 +245,26 @@ export function ClientFormatFilter({ clients, matrix }: { clients: Client[]; mat
 
 // Aktiver Filter auf einen Blick: Kunden mit eingeschränkten Formaten als Chips (✕ = wieder komplett),
 // ausgeblendete Kunden zusammengefasst
-export function ClientFormatChips({ clients, matrix }: { clients: Client[]; matrix: FormatMatrix }) {
+export function ClientFormatChips({
+  clients,
+  matrix,
+  view = "board",
+  todos,
+}: {
+  clients: Client[];
+  matrix: FormatMatrix;
+  view?: FilterTarget;
+  todos?: boolean;
+}) {
   const [pending, startTransition] = useTransition();
-  if (isUnfiltered(matrix)) return null;
+  if (isUnfiltered(matrix) && todos !== false) return null;
   const partial = clients.filter((c) => {
     const n = (matrix[c.id] ?? ALL_FORMATS).length;
     return n > 0 && n < ALL_FORMATS.length;
   });
   const hidden = clients.filter((c) => (matrix[c.id] ?? ALL_FORMATS).length === 0);
-  const update = (change: FormatMatrix) => startTransition(() => save({ ...matrix, ...change }));
+  const update = (change: FormatMatrix, showTodos = todos) =>
+    startTransition(() => save(view, { ...matrix, ...change }, showTodos));
   const chip = "inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs";
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${pending ? "opacity-60" : ""}`} aria-label="Aktiver Filter" data-testid="filter-chips">
@@ -244,9 +295,24 @@ export function ClientFormatChips({ clients, matrix }: { clients: Client[]; matr
           </button>
         </span>
       )}
+      {todos === false && (
+        <span className={chip}>
+          ToDos ausgeblendet
+          <button
+            type="button"
+            onClick={() => update({}, true)}
+            aria-label="ToDos wieder anzeigen"
+            className="text-muted hover:text-text"
+          >
+            ✕
+          </button>
+        </span>
+      )}
       <button
         type="button"
-        onClick={() => update(Object.fromEntries(clients.map((c) => [c.id, [...ALL_FORMATS]])))}
+        onClick={() =>
+          update(Object.fromEntries(clients.map((c) => [c.id, [...ALL_FORMATS]])), todos === undefined ? undefined : true)
+        }
         className="px-1 text-xs text-muted hover:text-text"
       >
         Filter zurücksetzen

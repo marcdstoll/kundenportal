@@ -6,6 +6,7 @@ import { listCustomers, loadJobs, loadViewFilters, clientLogos } from "@/lib/que
 import { PageHeader } from "@/app/components/shell";
 import { JobTable, PersonTabs, parseSort } from "@/app/components/job-table";
 import { JobDrawer } from "@/app/components/job-drawer";
+import { tableFilters } from "@/app/components/table-filters";
 
 export default function NachClientsPage({ searchParams }: PageProps<"/nach-clients">) {
   return <Content searchParams={searchParams} />;
@@ -26,7 +27,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/nach-client
   const activeId = clients.find((c) => c.id === requested)?.id ?? clients[0]?.id ?? null;
   const openJob = typeof params.job === "string" ? params.job : null;
 
-  const jobs = activeId ? await loadJobs(eq(jobsTable.customerId, activeId)) : [];
+  const allJobs = activeId ? await loadJobs(eq(jobsTable.customerId, activeId)) : [];
+  const filter = tableFilters(allJobs, saved, "cutter");
   const sort = parseSort(saved.s, saved.d);
   const base = "/nach-clients";
 
@@ -35,9 +37,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/nach-client
       <PageHeader title="Projekte nach Clients" />
       <div className="space-y-4 px-4 pb-10 sm:px-6 md:px-10">
         <PersonTabs logos={logos} people={clients} activeId={activeId} view="nach-clients" />
+        {allJobs.length > 0 && filter.render("nach-clients")}
         <JobTable
+          key={activeId ?? ""}
           logos={logos}
-          jobs={jobs}
+          jobs={filter.jobs}
+          emptyText={filter.active ? "Keine Projekte für diesen Filter." : undefined}
           isAdmin={me.role === "admin"}
           meId={me.id}
           sort={sort}

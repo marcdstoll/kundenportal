@@ -789,6 +789,26 @@ export async function setBilled(jobId: string, value: boolean, which: "cutter" |
   });
 }
 
+// Abrechnung für mehrere Projekte auf einmal (Mehrfachauswahl in den Tabellen)
+export async function setBilledMany(jobIds: string[], value: boolean, which: "cutter" | "kunde" = "cutter") {
+  return run(async () => {
+    await requireUser("admin");
+    const ids = [...new Set(jobIds)].slice(0, 1000);
+    if (ids.length === 0) return null;
+    const column = which === "kunde" ? jobs.billedCustomer : jobs.billed;
+    const changed = await db
+      .update(jobs)
+      .set(which === "kunde" ? { billedCustomer: value } : { billed: value })
+      .where(and(inArray(jobs.id, ids), ne(column, value)))
+      .returning({ id: jobs.id });
+    for (const { id } of changed) {
+      await logJob(id, "Abgerechnet", `${which === "kunde" ? "Kunde" : "Cutter"}: ${value ? "Ja" : "Nein"}`);
+    }
+    refresh();
+    return null;
+  });
+}
+
 export async function removeCutter(jobId: string, cutterId: string) {
   return run(async () => {
     await requireUser("admin");

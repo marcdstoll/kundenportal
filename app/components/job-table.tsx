@@ -9,6 +9,7 @@ import { Avatar, ExternalLink, FormatTag, Person, StatusBadge, formatDate, short
 
 import { STATUSES } from "@/lib/status";
 import { JobContextMenu } from "./job-context-menu";
+import { JobSelection, SelectableRow, SelectionCount } from "./job-selection";
 
 // Sortierbare Spalten (pro Nutzer und Ansicht gespeichert: s=title, d=asc)
 export const SORT_KEYS = [
@@ -73,6 +74,7 @@ type Props = {
   logos?: Map<string, string>;
   // Angemeldete Person – aktiviert das Rechtsklick-Menü auf den Zeilen
   meId?: string;
+  emptyText?: string;
 };
 
 const COLUMNS: { key: SortKey; label: string }[] = [
@@ -87,9 +89,9 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 ];
 
 // Tabelle wie "Projekte nach Cutter/Clients sortiert" in Notion – Klick auf Überschrift sortiert
-export function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId }: Props) {
+export function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId, emptyText }: Props) {
   if (jobs.length === 0) {
-    return <p className="px-1 py-6 text-sm text-muted">Hier gibt es noch keine Projekte.</p>;
+    return <p className="px-1 py-6 text-sm text-muted">{emptyText ?? "Hier gibt es noch keine Projekte."}</p>;
   }
   const sorted = sortJobs(jobs, sort);
   const today = todayVienna();
@@ -126,12 +128,7 @@ export function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId }: Pr
           </thead>
           <tbody className="divide-y divide-line">
             {sorted.map((job) => (
-              <tr
-                key={job.id}
-                data-job-id={job.id}
-                data-href={hrefFor(job.id)}
-                className="transition-colors hover:bg-surface/60"
-              >
+              <SelectableRow key={job.id} jobId={job.id} href={hrefFor(job.id)}>
                 <td className="min-w-52 px-4 py-2.5">
                   <Link href={hrefFor(job.id)} scroll={false} className="font-medium hover:underline">
                     {job.title}
@@ -180,16 +177,21 @@ export function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId }: Pr
                 <td className="max-w-40 px-4 py-2.5">
                   {job.reviewUrl && <ExternalLink href={job.reviewUrl}>{shortLink(job.reviewUrl)}</ExternalLink>}
                 </td>
-              </tr>
+              </SelectableRow>
             ))}
           </tbody>
         </table>
       </div>
       {/* Anzahl der angezeigten Projekte (je nach gewählter Person) */}
-      <p className="px-1 text-sm text-muted">Gesamt: {jobs.length}</p>
+      <p className="px-1 text-sm text-muted">
+        Gesamt: {jobs.length}
+        <SelectionCount />
+      </p>
     </div>
   );
-  if (!meId) return table;
+  // Mehrfachauswahl (Abrechnung für mehrere Projekte auf einmal) nur für Admins
+  const content = isAdmin ? <JobSelection>{table}</JobSelection> : table;
+  if (!meId) return content;
   // Rechtsklick-Menü (Schnellzugriff) auf den Zeilen
   return (
     <JobContextMenu
@@ -203,7 +205,7 @@ export function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId }: Pr
         noClient: !j.customerHasUsers,
       }))}
     >
-      {table}
+      {content}
     </JobContextMenu>
   );
 }

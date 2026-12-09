@@ -4,6 +4,7 @@ import { listUsers, loadJobsOfCutter, loadViewFilters, clientLogos } from "@/lib
 import { PageHeader } from "@/app/components/shell";
 import { JobTable, PersonTabs, parseSort } from "@/app/components/job-table";
 import { JobDrawer } from "@/app/components/job-drawer";
+import { tableFilters } from "@/app/components/table-filters";
 import { ActiveToggle } from "@/app/components/active-toggle";
 
 export default function NachCutterPage({ searchParams }: PageProps<"/nach-cutter">) {
@@ -42,7 +43,8 @@ async function Content({ searchParams }: { searchParams: PageProps<"/nach-cutter
     null;
   const openJob = typeof params.job === "string" ? params.job : null;
 
-  const jobs = activeId ? await loadJobsOfCutter(activeId) : [];
+  const allJobs = activeId ? await loadJobsOfCutter(activeId) : [];
+  const filter = tableFilters(allJobs, saved, "kunde");
   const sort = parseSort(saved.s, saved.d);
   const base = "/nach-cutter";
 
@@ -58,9 +60,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/nach-cutter
       </PageHeader>
       <div className="space-y-4 px-4 pb-10 sm:px-6 md:px-10">
         {!isCutter && <PersonTabs logos={logos} people={cutters} activeId={activeId} view="nach-cutter" />}
+        {allJobs.length > 0 && filter.render("nach-cutter")}
         <JobTable
+          key={activeId ?? ""}
           logos={logos}
-          jobs={jobs}
+          jobs={filter.jobs}
+          emptyText={filter.active ? "Keine Projekte für diesen Filter." : undefined}
           isAdmin={me.role === "admin"}
           meId={me.id}
           sort={sort}

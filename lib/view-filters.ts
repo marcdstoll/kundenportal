@@ -5,18 +5,19 @@
 //   d = Sortierrichtung bzw. Disziplin (Hall of Fame), c = gewählte Person bzw. Client (Reiter),
 //   m = Zuordnung (ToDos: alle / mir zugewiesen / von mir erstellt),
 //   o = aufgeklappte Bereiche (Kunden-Übersicht: kalender, projekte),
-//   z = Zeitraum (Hall of Fame: all, 7, 30),
-//   m = Multifilter Kunde × Format (Board und Kalender gemeinsam – siehe lib/client-format-filter.ts)
+//   f/u/x = Format / Status / Personen (Nach Clients/Cutter – siehe app/components/table-filters.tsx),
+//   z = Zeitraum (Hall of Fame: all, 7, 30), t = ToDos in den Aufgaben (Übersicht: "0" = ausgeblendet),
+//   m = Multifilter Kunde × Format (Board und Kalender gemeinsam, Übersicht eigener – siehe lib/client-format-filter.ts)
 export const VIEW_FILTER_KEYS = {
   board: ["k", "f", "m"],
   kalender: ["k", "m"],
   ideen: ["k", "p", "s"],
   featureboard: ["s"],
-  "nach-clients": ["c", "s", "d"],
-  "nach-cutter": ["c", "s", "d"],
+  "nach-clients": ["c", "s", "d", "f", "u", "x"],
+  "nach-cutter": ["c", "s", "d", "f", "u", "x"],
   "hall-of-fame": ["c", "d", "z"],
   todos: ["s", "m"],
-  uebersicht: ["o"],
+  uebersicht: ["o", "m", "t"],
 } as const;
 
 export type FilterView = keyof typeof VIEW_FILTER_KEYS;

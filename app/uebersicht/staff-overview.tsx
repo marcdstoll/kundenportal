@@ -3,7 +3,17 @@ import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import { jobs as jobsTable, todoAssignees, todos } from "@/db/schema";
 import { jobScope } from "@/lib/access";
-import { clientLogos, loadJobs, loadJobsOfCutter, loadViewFilters, unreadByJob, type JobView } from "@/lib/queries";
+import {
+  clientLogos,
+  filterClientsFor,
+  loadJobs,
+  loadJobsOfCutter,
+  loadViewFilters,
+  unreadByJob,
+  type JobView,
+} from "@/lib/queries";
+import { decodeMatrix, matrixShows } from "@/lib/client-format-filter";
+import { ClientFormatChips, ClientFormatFilter } from "@/app/components/client-format-filter";
 import { calendarLockReason } from "@/lib/calendar-lock";
 import { jobDeadlineWarning, todayVienna, todoDeadlineWarning } from "@/lib/deadline";
 import { PRIORITY_COLORS } from "@/lib/ideas";
@@ -35,7 +45,7 @@ export async function StaffOverview({ me, params }: { me: Me; params: Record<str
   };
   const isAdmin = me.role === "admin";
 
-  const [mine, adminJobs, calendarJobs, unread, saved, logos, todoRows] = await Promise.all([
+  const [mine, adminJobs, calendarJobs, unread, saved, logos, todoRows, filterClients] = await Promise.all([
     loadJobsOfCutter(me.id),
     // Admins: Projekte, die auf ihre Entscheidung warten (Review, Stornierungsanfrage)
     isAdmin
@@ -50,7 +60,11 @@ export async function StaffOverview({ me, params }: { me: Me; params: Record<str
       .from(todos)
       .innerJoin(todoAssignees, eq(todoAssignees.todoId, todos.id))
       .where(and(eq(todos.status, "offen"), inArray(todoAssignees.userId, [me.id]))),
+    filterClientsFor(me),
   ]);
+  // Filter der Aufgaben: Kunde × Format wie beim Board (eigene Auswahl), dazu ToDos an/aus
+  const matrix = decodeMatrix(saved, filterClients.map((c) => c.id));
+  const showTodos = saved.t !== "0";
 
   // Projekte, bei denen man dran ist: eigene in Warteschlange / In Arbeit, bei Admins zusätzlich Review + Stornierungen
   const actionable = new Map<string, { job: JobView; label: string; color: string }>();
@@ -71,8 +85,10 @@ export async function StaffOverview({ me, params }: { me: Me; params: Record<str
 
   const today = todayVienna();
   const tasks = [
-    ...[...actionable.values()].map((a) => ({ kind: "job" as const, date: a.job.publishDate, ...a })),
-    ...todoRows.map((todo) => ({ kind: "todo" as const, date: todo.deadline, todo })),
+    ...[...actionable.values()]
+      .filter((a) => matrixShows(matrix, a.job))
+      .map((a) => ({ kind: "job" as const, date: a.job.publishDate, ...a })),
+    ...(showTodos ? todoRows : []).map((todo) => ({ kind: "todo" as const, date: todo.deadline, todo })),
   ].sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
   const initialOpen = (saved.o ?? "").split(",").filter((s) => SECTION_IDS.includes(s));
   const myActive = mine.filter((j) => j.status !== "storniert");
@@ -92,15 +108,23 @@ export async function StaffOverview({ me, params }: { me: Me; params: Record<str
         </header>
 
         <section className="space-y-3" aria-labelledby="aufgaben">
-          <div className="max-w-3xl overflow-hidden rounded-xl border border-line bg-surface">
-            <h2 id="aufgaben" className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm font-medium">
-              Aufgaben
-              <span className="rounded-full bg-raised px-2 py-px text-xs text-muted">{tasks.length}</span>
-            </h2>
+          <div className="max-w-3xl rounded-xl border border-line bg-surface">
+            <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+              <h2 id="aufgaben" className="flex items-center gap-2 py-1 text-sm font-medium">
+                Aufgaben
+                <span className="rounded-full bg-raised px-2 py-px text-xs text-muted">{tasks.length}</span>
+              </h2>
+              <div className="ml-auto">
+                <ClientFormatFilter clients={filterClients} matrix={matrix} view="uebersicht" todos={showTodos} />
+              </div>
+              <div className="w-full empty:hidden">
+                <ClientFormatChips clients={filterClients} matrix={matrix} view="uebersicht" todos={showTodos} />
+              </div>
+            </div>
             {tasks.length === 0 ? (
               <p className="px-4 py-5 text-sm text-muted">Gerade gibt es nichts zu tun.</p>
             ) : (
-              <ul className="divide-y divide-line" aria-label="Aufgaben">
+              <ul className="divide-y divide-line overflow-hidden rounded-b-xl" aria-label="Aufgaben">
                 {tasks.map((t) =>
                   t.kind === "job" ? (
                     <TaskRow
