@@ -35,7 +35,20 @@ export async function Kanban({ jobs, hrefFor, meId, customerView = false, unread
   const order = canReorder ? await boardColumnOrder() : [...BOARD_COLUMNS];
   const today = todayVienna();
   const columns = BOARD_COLUMNS.map((status) => {
-    const items = jobs.filter((j) => j.status === status);
+    // Erst Projekte mit Veröffentlichungsdatum (frühestes oben), dann die ohne Datum
+    const items = jobs
+      .filter((j) => j.status === status)
+      .sort((a, b) =>
+        a.publishDate === b.publishDate
+          ? 0
+          : !a.publishDate
+            ? 1
+            : !b.publishDate
+              ? -1
+              : a.publishDate < b.publishDate
+                ? -1
+                : 1,
+      );
     const color = statusColor(status);
     return {
       id: status as string,
