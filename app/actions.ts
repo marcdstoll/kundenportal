@@ -809,6 +809,57 @@ export async function setBilledMany(jobIds: string[], value: boolean, which: "cu
   });
 }
 
+// Mehrfachauswahl in den Tabellen: einen Cutter bei mehreren Projekten auf einmal hinzufügen/entfernen.
+// Projekte mit angefragter Stornierung im To-do werden beim Hinzufügen übersprungen (wie beim einzelnen Zuweisen).
+export async function addCutterMany(jobIds: string[], cutterId: string) {
+  return run(async () => {
+    await requireUser("admin");
+    const [c] = await db.select({ role: user.role }).from(user).where(eq(user.id, cutterId));
+    if (!c || (c.role !== "cutter" && c.role !== "admin")) throw new Error("Kein Cutter.");
+    const ids = [...new Set(jobIds)].slice(0, 500);
+    if (ids.length === 0) return { skipped: 0 };
+    const [rows, existing, name] = await Promise.all([
+      db.select().from(jobs).where(inArray(jobs.id, ids)),
+      db
+        .select({ jobId: jobCutters.jobId })
+        .from(jobCutters)
+        .where(and(inArray(jobCutters.jobId, ids), eq(jobCutters.userId, cutterId))),
+      userName(cutterId),
+    ]);
+    const has = new Set(existing.map((e) => e.jobId));
+    let skipped = 0;
+    for (const job of rows) {
+      if (has.has(job.id)) continue;
+      if (job.status === "todo" && job.cancelRequestedAt) {
+        skipped++;
+        continue;
+      }
+      await addCutterRow(job.id, cutterId);
+      await logJob(job.id, "Cutter hinzugefügt", name);
+      if (job.status === "todo") await changeStatus(job.id, "todo", "warteschlange", {}, "Cutter zugewiesen");
+    }
+    refresh();
+    return { skipped };
+  });
+}
+
+export async function removeCutterMany(jobIds: string[], cutterId: string) {
+  return run(async () => {
+    await requireUser("admin");
+    const ids = [...new Set(jobIds)].slice(0, 500);
+    if (ids.length === 0) return { skipped: 0 };
+    const removed = await db
+      .delete(jobCutters)
+      .where(and(inArray(jobCutters.jobId, ids), eq(jobCutters.userId, cutterId)))
+      .returning({ jobId: jobCutters.jobId });
+    const name = await userName(cutterId);
+    for (const { jobId } of removed) await logJob(jobId, "Cutter entfernt", name);
+    await backToTodoIfNoCutter(removed.map((r) => r.jobId));
+    refresh();
+    return { skipped: 0 };
+  });
+}
+
 export async function removeCutter(jobId: string, cutterId: string) {
   return run(async () => {
     await requireUser("admin");

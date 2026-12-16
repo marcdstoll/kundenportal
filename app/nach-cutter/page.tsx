@@ -5,6 +5,7 @@ import { PageHeader } from "@/app/components/shell";
 import { JobTable, PersonTabs, parseSort } from "@/app/components/job-table";
 import { JobDrawer } from "@/app/components/job-drawer";
 import { tableFilters } from "@/app/components/table-filters";
+import { searchQuery } from "@/lib/title-search";
 import { ActiveToggle } from "@/app/components/active-toggle";
 
 export default function NachCutterPage({ searchParams }: PageProps<"/nach-cutter">) {
@@ -42,9 +43,10 @@ async function Content({ searchParams }: { searchParams: PageProps<"/nach-cutter
     cutters[0]?.id ??
     null;
   const openJob = typeof params.job === "string" ? params.job : null;
+  const q = searchQuery(params);
 
   const allJobs = activeId ? await loadJobsOfCutter(activeId) : [];
-  const filter = tableFilters(allJobs, saved, "kunde");
+  const filter = tableFilters(allJobs, saved, "kunde", q);
   const sort = parseSort(saved.s, saved.d);
   const base = "/nach-cutter";
 
@@ -70,10 +72,10 @@ async function Content({ searchParams }: { searchParams: PageProps<"/nach-cutter
           meId={me.id}
           sort={sort}
           view="nach-cutter"
-          hrefFor={(id) => `${base}?job=${id}`}
+          hrefFor={(id) => `${base}?${new URLSearchParams(q ? { job: id, q } : { job: id })}`}
         />
       </div>
-      {openJob && <JobDrawer jobId={openJob} closeHref={base} me={me} />}
+      {openJob && <JobDrawer jobId={openJob} closeHref={q ? `${base}?${new URLSearchParams({ q })}` : base} me={me} />}
     </>
   );
 }

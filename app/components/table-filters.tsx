@@ -4,6 +4,8 @@ import { FORMATS, STATUSES, STATUS_LABELS, statusColor } from "@/lib/status";
 import { personColor } from "@/lib/colors";
 import { FORMAT_COLORS } from "./ui";
 import { MultiFilter, type FilterOption } from "./multi-filter";
+import { TitleSearch } from "./title-search";
+import { titleMatches } from "@/lib/title-search";
 
 // Filter für „Nach Clients“ / „Nach Cutter“: Format, Status und die jeweils andere Person
 // (bei Clients nach Cutter, bei Cutter nach Kunde). Gespeichert pro Nutzer: f = Formate, u = Status, x = Personen.
@@ -41,7 +43,7 @@ const FORMAT_OPTIONS: FilterOption[] = FORMATS.map((f) => ({
   square: true,
 }));
 
-export function tableFilters(jobs: JobView[], saved: Record<string, string>, kind: PersonKind) {
+export function tableFilters(jobs: JobView[], saved: Record<string, string>, kind: PersonKind, q = "") {
   const statusOptions: FilterOption[] = STATUSES.filter((s) => jobs.some((j) => j.status === s)).map((s) => ({
     id: s,
     label: STATUS_LABELS[s] ?? s,
@@ -54,6 +56,7 @@ export function tableFilters(jobs: JobView[], saved: Record<string, string>, kin
 
   const filtered = jobs.filter(
     (j) =>
+      titleMatches(j.title, q) &&
       (formats.length === 0 || formats.includes(j.format)) &&
       (statuses.length === 0 || statuses.includes(j.status)) &&
       (persons.length === 0 ||
@@ -66,9 +69,10 @@ export function tableFilters(jobs: JobView[], saved: Record<string, string>, kin
 
   return {
     jobs: filtered,
-    active: formats.length + statuses.length + persons.length > 0,
+    active: !!q || formats.length + statuses.length + persons.length > 0,
     render: (view: FilterView) => (
       <div className="flex flex-wrap items-center gap-2" aria-label="Filter">
+        <TitleSearch current={q} />
         <MultiFilter view={view} field="f" options={FORMAT_OPTIONS} selected={formats} allLabel="Alle Formate" plural="Formate" />
         <MultiFilter view={view} field="u" options={statusOptions} selected={statuses} allLabel="Alle Status" plural="Status" />
         {people.length > 0 && (

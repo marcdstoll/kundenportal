@@ -8,6 +8,8 @@ import { decodeMatrix, matrixShows } from "@/lib/client-format-filter";
 import { ClientFormatChips, ClientFormatFilter } from "@/app/components/client-format-filter";
 import { PageHeader } from "@/app/components/shell";
 import { AutoRefresh } from "@/app/components/auto-refresh";
+import { TitleSearch } from "@/app/components/title-search";
+import { searchQuery, titleMatches } from "@/lib/title-search";
 import { Kanban } from "@/app/components/kanban";
 import { JobDrawer } from "@/app/components/job-drawer";
 
@@ -22,6 +24,7 @@ async function Board({ searchParams }: { searchParams: PageProps<"/board">["sear
 
   const params = await searchParams;
   const openJob = typeof params.job === "string" ? params.job : null;
+  const q = searchQuery(params);
 
   // Online und Storniert stehen nicht auf dem Board, sondern in den Listen
   const [unread, logos] = await Promise.all([unreadByJob(me.id).then((u) => u.jobs), clientLogos()]);
@@ -32,15 +35,22 @@ async function Board({ searchParams }: { searchParams: PageProps<"/board">["sear
   // Gemeinsamer Multifilter Kunde × Format für Board und Kalender (lib/client-format-filter.ts)
   const [filterClients, saved] = await Promise.all([filterClientsFor(me), loadViewFilters(me.id, "board")]);
   const matrix = decodeMatrix(saved, filterClients.map((c) => c.id));
-  const href = (extra?: string) => (extra ? `/board?${extra}` : "/board");
+  const href = (extra?: string) => {
+    const p = new URLSearchParams(extra);
+    if (q) p.set("q", q);
+    return p.size ? `/board?${p}` : "/board";
+  };
 
-  const jobs = visible.filter((j) => matrixShows(matrix, j));
+  const jobs = visible.filter((j) => matrixShows(matrix, j) && titleMatches(j.title, q));
 
   return (
     <>
       <AutoRefresh seconds={10} />
       <PageHeader title="Board">
-        {filterClients.length > 0 && <ClientFormatFilter clients={filterClients} matrix={matrix} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <TitleSearch current={q} />
+          {filterClients.length > 0 && <ClientFormatFilter clients={filterClients} matrix={matrix} />}
+        </div>
       </PageHeader>
       <div className="-mt-2 px-4 pb-4 empty:hidden sm:px-6 md:px-10">
         <ClientFormatChips clients={filterClients} matrix={matrix} />

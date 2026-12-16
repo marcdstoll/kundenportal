@@ -5,6 +5,11 @@
 // Ein Abrechnungs-Haken in einer ausgewählten Zeile gilt dann für alle ausgewählten Zeilen (siehe BilledToggle).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { addCutterMany, removeCutterMany } from "@/app/actions";
+import { personColor } from "@/lib/colors";
+
+type Person = { id: string; name: string };
 
 type Which = "cutter" | "kunde";
 
@@ -21,7 +26,15 @@ type Selection = {
 const Ctx = createContext<Selection | null>(null);
 export const useJobSelection = () => useContext(Ctx);
 
-export function JobSelection({ children }: { children: React.ReactNode }) {
+export function JobSelection({
+  children,
+  staff,
+  cutterMap,
+}: {
+  children: React.ReactNode;
+  staff: Person[];
+  cutterMap: Record<string, Person[]>;
+}) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [overrides, setOverrideMap] = useState<Map<string, boolean>>(new Map());
   const anchor = useRef<string | null>(null);
@@ -89,6 +102,14 @@ export function JobSelection({ children }: { children: React.ReactNode }) {
     };
   }, [selected.size]);
 
+  // Nur Projekte, die gerade in der Tabelle stehen (nach Filterwechsel)
+  const visible = [...selected].filter((id) => id in cutterMap);
+
+  const clear = useCallback(() => {
+    setSelected(new Set());
+    anchor.current = null;
+  }, []);
+
   const value = useMemo<Selection>(
     () => ({
       selected,
@@ -102,7 +123,17 @@ export function JobSelection({ children }: { children: React.ReactNode }) {
 
   return (
     <Ctx.Provider value={value}>
-      <div ref={box}>{children}</div>
+      <div ref={box}>
+        {children}
+        {visible.length > 0 && (
+          <SelectionBar
+            ids={visible}
+            staff={staff}
+            cutterMap={cutterMap}
+            onClear={clear}
+          />
+        )}
+      </div>
     </Ctx.Provider>
   );
 }
@@ -147,4 +178,111 @@ export function SelectionCount() {
   const sel = useJobSelection();
   if (!sel || sel.selected.size === 0) return null;
   return <> · {sel.selected.size} ausgewählt</>;
+}
+
+// Leiste unten am Bildschirm, solange Projekte ausgewählt sind: Cutter bei allen hinzufügen/entfernen
+function SelectionBar({
+  ids,
+  staff,
+  cutterMap,
+  onClear,
+}: {
+  ids: string[];
+  staff: Person[];
+  cutterMap: Record<string, Person[]>;
+  onClear: () => void;
+}) {
+  const router = useRouter();
+  const [menu, setMenu] = useState<"add" | "remove" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const onAll = (id: string) => ids.every((j) => cutterMap[j]?.some((c) => c.id === id));
+  const present = new Map<string, Person>();
+  for (const j of ids) for (const c of cutterMap[j] ?? []) present.set(c.id, c);
+  const addable = staff.filter((p) => !onAll(p.id));
+  const removable = [...present.values()].sort((a, b) => a.name.localeCompare(b.name, "de"));
+
+  async function apply(kind: "add" | "remove", cutterId: string) {
+    setMenu(null);
+    setBusy(true);
+    setError(null);
+    const res = kind === "add" ? await addCutterMany(ids, cutterId) : await removeCutterMany(ids, cutterId);
+    setBusy(false);
+    if (!res.ok) setError(res.error);
+    else if (res.data.skipped > 0) setError(`${res.data.skipped} übersprungen (Stornierung angefragt)`);
+    router.refresh();
+  }
+
+  const options = menu === "add" ? addable : menu === "remove" ? removable : [];
+  const button =
+    "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1 text-sm transition-colors hover:bg-raised disabled:opacity-50";
+
+  return (
+    <div
+      role="toolbar"
+      aria-label="Ausgewählte Projekte"
+      className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-xl"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && menu) {
+          e.stopPropagation();
+          setMenu(null);
+        }
+      }}
+    >
+      <span className="px-1 text-sm">{ids.length} ausgewählt</span>
+      <div className="relative">
+        <button
+          type="button"
+          className={button}
+          disabled={busy || addable.length === 0}
+          aria-expanded={menu === "add"}
+          onClick={() => setMenu(menu === "add" ? null : "add")}
+        >
+          Cutter hinzufügen <span aria-hidden className="text-xs">▾</span>
+        </button>
+      </div>
+      <div className="relative">
+        <button
+          type="button"
+          className={button}
+          disabled={busy || removable.length === 0}
+          aria-expanded={menu === "remove"}
+          onClick={() => setMenu(menu === "remove" ? null : "remove")}
+        >
+          Cutter entfernen <span aria-hidden className="text-xs">▾</span>
+        </button>
+      </div>
+      {error && <span className="max-w-56 text-xs text-danger">{error}</span>}
+      <button
+        type="button"
+        onClick={onClear}
+        aria-label="Auswahl aufheben"
+        className="rounded-md px-2 py-1 text-muted transition-colors hover:bg-raised hover:text-text"
+      >
+        ✕
+      </button>
+
+      {menu && (
+        <div
+          role="menu"
+          aria-label={menu === "add" ? "Cutter hinzufügen" : "Cutter entfernen"}
+          className="absolute bottom-full left-0 mb-2 max-h-72 w-full overflow-y-auto rounded-lg border border-line bg-surface p-1.5 shadow-xl"
+        >
+          {options.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="menuitem"
+              onClick={() => apply(menu, p.id)}
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-raised"
+            >
+              <span className="size-2 shrink-0 rounded-full" style={{ background: personColor(p.id, p.name) }} />
+              <span className="truncate">{p.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

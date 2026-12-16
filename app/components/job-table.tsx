@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { JobView } from "@/lib/queries";
+import { listUsers, type JobView } from "@/lib/queries";
 import type { FilterView } from "@/lib/view-filters";
 import { BilledToggle } from "./billed-toggle";
 import { FilterButton } from "./filter-button";
@@ -89,7 +89,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 ];
 
 // Tabelle wie "Projekte nach Cutter/Clients sortiert" in Notion – Klick auf Überschrift sortiert
-export function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId, emptyText }: Props) {
+export async function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId, emptyText }: Props) {
   if (jobs.length === 0) {
     return <p className="px-1 py-6 text-sm text-muted">{emptyText ?? "Hier gibt es noch keine Projekte."}</p>;
   }
@@ -190,7 +190,16 @@ export function JobTable({ jobs, hrefFor, isAdmin, sort, view, logos, meId, empt
     </div>
   );
   // Mehrfachauswahl (Abrechnung für mehrere Projekte auf einmal) nur für Admins
-  const content = isAdmin ? <JobSelection>{table}</JobSelection> : table;
+  const content = isAdmin ? (
+    <JobSelection
+      staff={(await listUsers("cutter", "admin")).map((u) => ({ id: u.id, name: u.name }))}
+      cutterMap={Object.fromEntries(jobs.map((j) => [j.id, j.cutters.map((c) => ({ id: c.id, name: c.name }))]))}
+    >
+      {table}
+    </JobSelection>
+  ) : (
+    table
+  );
   if (!meId) return content;
   // Rechtsklick-Menü (Schnellzugriff) auf den Zeilen
   return (
