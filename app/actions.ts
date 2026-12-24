@@ -268,7 +268,7 @@ export async function createJob(input: NewJobInput) {
 
 // Upload-Links für eine Datei holen
 // "roh": Rohmaterial – vom Kunden oder Staff, in jedem Status (danach gilt es als "nachgereicht")
-// "fertig": fertiges Video (vom zugeordneten Cutter, während "Wird jetzt gemacht")
+// "fertig": fertiges Video (vom zugeordneten Cutter, während "Wird jetzt gemacht" oder als neue Version bei "Wartet auf Feedback")
 export async function requestUpload(jobId: string, kind: "roh" | "fertig", file: { name: string; size: number }) {
   return run(async () => {
     const me = await requireUser();
@@ -281,8 +281,8 @@ export async function requestUpload(jobId: string, kind: "roh" | "fertig", file:
     } else {
       await requireCutterOf(jobId);
       assertNotPaused(job);
-      if (job.status !== "in_arbeit") {
-        throw new Error("Hochladen geht nur, solange das Projekt in Arbeit ist.");
+      if (job.status !== "in_arbeit" && job.status !== "feedback") {
+        throw new Error("Hochladen geht nur, solange das Projekt in Arbeit ist oder auf Feedback wartet.");
       }
     }
 
@@ -461,9 +461,10 @@ export async function unstartJob(jobId: string) {
 // Wird jetzt gemacht → Wartet auf Feedback
 // Mit Link: Cutter fügt einen vorhandenen Review-Link ein.
 // Ohne Link: der Link des zuletzt in der App hochgeladenen Videos wird genommen.
+// Bei „Wartet auf Feedback“: neue Version nachgereicht – Status bleibt, Review-Link wird aktualisiert.
 export async function submitForReview(jobId: string, reviewUrl?: string) {
   return run(async () => {
-    await requireCutterOf(jobId);
+    const me = await requireCutterOf(jobId);
     const job = await getJob(jobId);
     assertNotPaused(job);
     let url = reviewUrl?.trim();
@@ -480,7 +481,13 @@ export async function submitForReview(jobId: string, reviewUrl?: string) {
     if (!url || !/^https?:\/\//.test(url)) {
       throw new Error("Bitte das Video hochladen oder einen gültigen Review-Link einfügen.");
     }
-    await changeStatus(jobId, "in_arbeit", "feedback", { reviewUrl: url }, "Zur Review eingereicht");
+    if (job.status === "feedback") {
+      await db.update(jobs).set({ reviewUrl: url, updatedAt: new Date() }).where(eq(jobs.id, jobId));
+      await logJob(jobId, "Neue Version eingereicht", null);
+      await notify(job, me, "status", `${me.name} hat eine neue Version von „${job.title}“ hochgeladen`, undefined, new Set(), await adminIds());
+    } else {
+      await changeStatus(jobId, "in_arbeit", "feedback", { reviewUrl: url }, "Zur Review eingereicht");
+    }
     refresh();
     return null;
   });

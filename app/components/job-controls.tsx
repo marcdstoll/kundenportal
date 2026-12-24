@@ -132,7 +132,7 @@ export function JobControls({ job, isAdmin, isAssigned, staff, beforeBilling }: 
         </p>
       )}
 
-      {job.status === "in_arbeit" && canWork && !job.paused && (
+      {(job.status === "in_arbeit" || job.status === "feedback") && canWork && !job.paused && (
         <Section title={job.hasVideo ? "Neue Version hochladen" : "Video hochladen"}>
           <label
             {...reviewDrop.props}
@@ -157,23 +157,27 @@ export function JobControls({ job, isAdmin, isAssigned, staff, beforeBilling }: 
               Du kannst das Fenster schließen – der Upload läuft im Hintergrund weiter.
             </p>
           )}
-          <p className="text-center text-xs text-muted">oder vorhandenen Review-Link einfügen</p>
-          <div className="flex gap-2">
-            <input
-              className={inputField}
-              placeholder="https://f.io/…"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-              disabled={busy}
-            />
-            <button
-              disabled={busy || reviewRunning || link.trim() === ""}
-              onClick={() => run(() => submitForReview(job.id, link))}
-              className={buttonSecondary}
-            >
-              Senden
-            </button>
-          </div>
+          {job.status === "in_arbeit" && (
+            <>
+              <p className="text-center text-xs text-muted">oder vorhandenen Review-Link einfügen</p>
+              <div className="flex gap-2">
+                <input
+                  className={inputField}
+                  placeholder="https://f.io/…"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  disabled={busy}
+                />
+                <button
+                  disabled={busy || reviewRunning || link.trim() === ""}
+                  onClick={() => run(() => submitForReview(job.id, link))}
+                  className={buttonSecondary}
+                >
+                  Senden
+                </button>
+              </div>
+            </>
+          )}
         </Section>
       )}
 
