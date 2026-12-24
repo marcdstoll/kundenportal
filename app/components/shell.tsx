@@ -5,7 +5,6 @@ import { getCurrentUser } from "@/lib/session";
 import { Avatar } from "./ui";
 import { colorStyles, personColor } from "@/lib/colors";
 import { NavLinks, type NavItem } from "./nav-links";
-import { SearchButton } from "./search-dialog";
 import { ThemeToggle } from "./theme-toggle";
 import { MobileFrame } from "./mobile-frame";
 import { InboxButton, type InboxItem } from "./inbox-button";
@@ -128,12 +127,11 @@ export async function AppFrame({ children }: { children: React.ReactNode }) {
     safeInbox(user.id),
     safeColors(),
   ]);
-  const jobHref = user.role === "kunde" ? "/kunde?job=JOBID" : "/board?job=JOBID";
   const inbox = (
     <InboxButton
       items={inboxItems}
       unread={unread.total}
-      jobHref={jobHref}
+      jobHref={user.role === "kunde" ? "/kunde?job=JOBID" : "/board?job=JOBID"}
     />
   );
 
@@ -149,7 +147,6 @@ export async function AppFrame({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="space-y-0.5">
-        <SearchButton jobHref={jobHref} isCustomer={user.role === "kunde"} />
         <NavLinks items={[...navFor(user.role), ...projectNav(unread.features, unread.ideas, unread.todos)]} />
         <UploadTree />
       </div>

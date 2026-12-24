@@ -5,9 +5,8 @@ import { db } from "@/db";
 import { customers, jobCutters, jobs, user } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { jobScope } from "@/lib/access";
-import { filterClientsFor } from "@/lib/queries";
 
-// Projektsuche im Such-Fenster (⌘K): Titel und – wenn nicht „Nur Titel“ – Inhalt und Besonderheiten.
+// Projektsuche (Trefferliste unter dem Suchfeld, siehe app/components/title-search.tsx): Titel und – wenn nicht „Nur Titel“ – Inhalt und Besonderheiten.
 // Mehrere Wörter: jedes muss vorkommen. Leere Suche = zuletzt geänderte Projekte.
 
 export type SearchHit = {
@@ -97,11 +96,4 @@ export async function searchProjects(opts: SearchOptions): Promise<SearchHit[]> 
     specialNotes: r.specialNotes.slice(0, 1000),
     cutters: cutterRows.filter((c) => c.jobId === r.id).map((c) => c.name),
   }));
-}
-
-// Kunden für den Filter im Such-Fenster (Kunden selbst bekommen keinen Filter)
-export async function searchCustomers() {
-  const me = await requireUser();
-  if (me.role === "kunde") return [];
-  return (await filterClientsFor(me)).map((c) => ({ id: c.id, name: c.name }));
 }
